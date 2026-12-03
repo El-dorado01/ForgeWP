@@ -110,4 +110,34 @@ describe('extractTemplateContent', () => {
     expect(html).not.toContain('layout foot');
     expect(html.match(/<div\b/g)).toHaveLength(html.match(/<\/div>/g).length);
   });
+
+  // ForgeWP Cloud GAP-005: a page's own header/footer vanished on WordPress.
+  describe("the page's own header and footer", () => {
+    const page = '<div><header>hero</header><p>body</p><footer>12 Maple Lane</footer></div>';
+    const inLayout = (top, content, bottom) =>
+      `${top}<forgewp-content-boundary>${content}</forgewp-content-boundary>${bottom}`;
+
+    it('stay when the layout has neither', () => {
+      const [top, bottom] = ['<div><main class="flex-1">', '</main></div>'];
+      expect(extractTemplateContent(inLayout(top, page, bottom), top, bottom)).toBe(page);
+    });
+
+    it('stay beside the page own <main> when the layout has neither', () => {
+      const [top, bottom] = ['<div>', '</div>'];
+      const withMain = page.replace('<p>body</p>', '<main>body</main>');
+      expect(extractTemplateContent(inLayout(top, withMain, bottom), top, bottom)).toBe(withMain);
+    });
+
+    it('stay when the layout renders its own around the page', () => {
+      const [top, bottom] = ['<header>nav</header><main>', '</main><footer>shared</footer>'];
+      expect(extractTemplateContent(inLayout(top, page, bottom), top, bottom)).toBe(page);
+    });
+
+    it('still strips a layout header and footer rendered inside the boundary', () => {
+      const [top, bottom] = ['<header>nav</header>', '<footer>shared</footer>'];
+      // The active link differs per page, so the header is not an exact match.
+      const routed = `<header class="active">nav</header><p>body</p>${bottom}`;
+      expect(extractTemplateContent(inLayout('<div>', routed, '</div>'), top, bottom)).toBe('<p>body</p>');
+    });
+  });
 });

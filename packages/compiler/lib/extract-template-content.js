@@ -31,24 +31,36 @@ export function extractTemplateContent(markup, header, footer, options = {}) {
 
   if (ownsShell) return res;
 
+  // Only strip a <header>/<footer> that can be the layout's: one the layout has
+  // and did not already render around the page. Any other belongs to the page.
+  const shell = `${header ?? ''}${footer ?? ''}`;
+  const around = boundaryMatch
+    ? markup.slice(0, boundaryMatch.index) +
+      markup.slice(boundaryMatch.index + boundaryMatch[0].length)
+    : '';
+  const isLayoutsOwn = (tag) =>
+    !shell.trim() || countTag(shell, tag) > countTag(around, tag);
+
   const main = findBalancedElement(res, 'main');
   if (main) {
     const outside = res.slice(0, main.openIndex) + res.slice(main.closeEnd);
-    // Header/footer beside <main> are the shared layout shell. Take the
+    // The layout's header/footer beside <main> are the shared shell. Take the
     // balanced children so a nested page <main> stays closed. A <main> with
     // no shell beside it is the page itself — keep its island wrapper.
-    if (/<(header|footer)\b/i.test(outside)) return main.inner;
-    return res;
+    const hasShell = ['header', 'footer'].some(
+      (tag) => countTag(outside, tag) > 0 && isLayoutsOwn(tag),
+    );
+    return hasShell ? main.inner : res;
   }
 
-  if (header) {
+  if (header && isLayoutsOwn('header')) {
     const replaced = res.replace(header, '');
     res =
       replaced !== res
         ? replaced
         : res.replace(/<header\b[^>]*>([\s\S]*?)<\/header>/i, '');
   }
-  if (footer) {
+  if (footer && isLayoutsOwn('footer')) {
     const replaced = res.replace(footer, '');
     res =
       replaced !== res
@@ -56,6 +68,14 @@ export function extractTemplateContent(markup, header, footer, options = {}) {
         : res.replace(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i, '');
   }
   return res;
+}
+
+/**
+ * @param {string} html
+ * @param {string} tag
+ */
+function countTag(html, tag) {
+  return (html.match(new RegExp(`<${tag}\\b`, 'gi')) ?? []).length;
 }
 
 /**

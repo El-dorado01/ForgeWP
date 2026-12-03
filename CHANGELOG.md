@@ -4,6 +4,30 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
+## 2026-12-03: 0.6.3 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.2 → **0.6.3** |
+| `create-forgewp` | 0.6.2 → **0.6.3** |
+
+New projects install `@forgewp/compiler` `^0.6.3`. `@forgewp/react` stays at 0.6.2.
+
+### Fixes
+
+- **A page's own `<header>` and `<footer>` stay on WordPress** (`@forgewp/compiler`).
+  The export removed the layout's shared header and footer from each page by tag
+  name, so it also removed ones that belong to the page: a footer on a page whose
+  layout has none, or a hero `<header>` under a layout with a site header. The
+  local preview was fine, so the loss only showed after installing the theme.
+  Found by ForgeWP Cloud (GAP-005).
+- **`make:section` works with any name and for several sections on one page**
+  (`@forgewp/compiler`). Two-word names such as `TranslatorHero` generated field
+  names with a hyphen, which did not compile; they now use underscores. A new
+  section is added to the page's existing `cms/editables/<page>.ts`, so it passes
+  `tsc` with no hand edits. A page schema that is not composed from sections is left
+  unchanged, and the command says what to add. Found by ForgeWP Cloud (GAP-006, GAP-007).
+
 ## 2026-12-03: 0.6.2 patch
 
 | Package | Version |
