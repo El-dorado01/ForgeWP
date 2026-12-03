@@ -1,6 +1,8 @@
 # Agent Handoff: Claude and Gemini
 
 **Written by:** Claude (cloud session), 2026-11-23, at `main` after `ec5541a` (R1 LocalWP report).  
+> **Newest handoff: [claude-handoff-2026-12.md](claude-handoff-2026-12.md) (2026-12-03). Read that first.**
+
 **For:** Claude and Gemini. Read this first, then the documents it links.
 
 **Update (same day):** Claude continues in the **cloud session** (Docker sandbox: `scripts/cloud-e2e/sandbox.sh`). Claude's companion is now **Gemini running on the founder's machine** with LocalWP and a visible browser. Gemini keeps the Gemini task queue below and also owns the plugin-dependent checks (WooCommerce, Events Manager, Polylang, SEO plugins) from `docs/localwp-verification-checklist.md`, plus the LocalWP re-verification of Claude's fixes that need those plugins. Ownership of files is unchanged.
