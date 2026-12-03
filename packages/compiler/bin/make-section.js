@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createUi } from '../lib/terminal-ui.js';
 import { getProjectExtensions, writeScaffoldFile } from '../lib/project-language.js';
@@ -146,15 +146,47 @@ const fieldDefinitions = fields
   })
   .join('\n');
 
+// Field names are read as `defaults.<name>`, so they cannot contain the slug's hyphens.
+const prefix = `${slug.replaceAll('-', '_')}_`;
 const pageFields = fields
-  .map(({ name }) => `  ${name}: '${slug}_${toSnakeCase(name)}',`)
+  .map(({ name }) => `  ${name}: '${prefix}${toSnakeCase(name)}',`)
   .join('\n');
 const renameFields = fields
   .map(({ name }) => `      ${name}: '${toSnakeCase(name)}',`)
   .join('\n');
 
 const camelSlug = slug.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase());
-const pageSchemaSource = `/**\n * ${pageSlug} — page editable contract composed from sections.\n */\nimport { buildPageEditable, getEditableDefaults } from '@forgewp/react';\nimport { editable as ${camelSlug}Editable } from './sections/${slug}';\n\nexport const pageEditableSections = [\n  {\n    section: '${slug}',\n    prefix: '${slug}_',\n    rename: {\n${renameFields}\n    },\n  },\n];\n\nexport const editable = buildPageEditable([\n  {\n    schema: ${camelSlug}Editable,\n    prefix: '${slug}_',\n    rename: {\n${renameFields}\n    },\n  },\n]);\n\nexport const defaults = getEditableDefaults(editable);\n`;
+const sectionImport = `import { editable as ${camelSlug}Editable } from './sections/${slug}';`;
+const mapping = `    prefix: '${prefix}',\n    rename: {\n${renameFields}\n    },\n  },`;
+const sectionEntry = `  {\n    section: '${slug}',\n${mapping}`;
+const schemaEntry = `  {\n    schema: ${camelSlug}Editable,\n${mapping}`;
+const pageSchemaSource = `/**\n * ${pageSlug} — page editable contract composed from sections.\n */\nimport { buildPageEditable, getEditableDefaults } from '@forgewp/react';\n${sectionImport}\n\nexport const pageEditableSections = [\n${sectionEntry}\n];\n\nexport const editable = buildPageEditable([\n${schemaEntry}\n]);\n\nexport const defaults = getEditableDefaults(editable);\n`;
+
+/**
+ * Adds this section to a page schema composed like pageSchemaSource.
+ * Returns null when the page is written another way.
+ */
+function addSectionToPage(source) {
+  const eol = source.includes('\r\n') ? '\r\n' : '\n';
+  let text = source.replaceAll('\r\n', '\n');
+  const appendTo = (opening, entry) => {
+    // The array's items, up to the first "]" at the start of a line.
+    const match = new RegExp(`${opening}\\[\\n([\\s\\S]*?)\\n\\]`).exec(text);
+    if (!match) return false;
+    const end = match.index + match[0].length - '\n]'.length;
+    const comma = match[1].trimEnd().endsWith(',') ? '' : ',';
+    text = `${text.slice(0, end)}${comma}\n${entry}${text.slice(end)}`;
+    return true;
+  };
+  const composed =
+    appendTo('pageEditableSections = ', sectionEntry) &&
+    appendTo('buildPageEditable\\(', schemaEntry);
+  const lastImport = [...text.matchAll(/^import [^;]*;$/gm)].at(-1);
+  if (!composed || !lastImport) return null;
+  const at = lastImport.index + lastImport[0].length;
+  text = `${text.slice(0, at)}\n${sectionImport}${text.slice(at)}`;
+  return text.replaceAll('\n', eol);
+}
 
 const schemaSource = `/**\n * ${componentName} — canonical section content contract.\n *\n * Compose this schema into cms/editables/${pageSlug}${scriptExt} for baked-page ACF\n * fields, then reuse it from the section component and generated block.\n */\nimport {\n  ${imports},\n} from '@forgewp/react';\n\nexport const editable = defineEditable({\n${fieldDefinitions}\n});\n\nexport const defaults = getEditableDefaults(editable);\n`;
 
@@ -176,7 +208,7 @@ const props = fields
 const resolvedValues = fields
   .map(
     ({ name }) =>
-      `  const ${name}Meta = useWpMeta('${slug}_${toSnakeCase(name)}', defaults.${slug}_${toSnakeCase(name)});\n  const ${name} = ${name}Prop ?? ${name}Meta;`,
+      `  const ${name}Meta = useWpMeta('${prefix}${toSnakeCase(name)}', defaults.${prefix}${toSnakeCase(name)});\n  const ${name} = ${name}Prop ?? ${name}Meta;`,
   )
   .join('\n');
 const renderedFields = fields
@@ -198,17 +230,23 @@ const blockAnnotation = withBlock
 const componentSource = `import { pickEditable, useWpMeta, WpEditable } from '@forgewp/react';\nimport { editable as pageEditable, defaults } from '../../cms/editables/${pageSlug}';\n\nexport const editable = pickEditable(pageEditable, {\n${pageFields}\n});\n\nexport interface ${componentName}Props {\n${props}\n  setAttributes?: (attributes: Partial<${componentName}Props>) => void;\n}\n\n${blockAnnotation}export function ${componentName}({\n${propDestructuring}\n  setAttributes,\n}: ${componentName}Props) {\n${resolvedValues}\n\n  return (\n    <section>\n${renderedFields}\n    </section>\n  );\n}\n\nexport default ${componentName};\n`;
 
 writeScaffoldFile(projectRoot, schemaFile, schemaSource);
-if (!existsSync(pageFile)) {
+let pageStatus = 'created';
+if (!pageExists) {
   writeScaffoldFile(projectRoot, pageFile, pageSchemaSource);
+} else {
+  const source = readFileSync(pageFile, 'utf8');
+  const updated = source.includes(`./sections/${slug}'`) ? source : addSectionToPage(source);
+  if (updated) writeFileSync(pageFile, updated);
+  pageStatus = updated ? 'section added' : 'existing, unchanged';
 }
 writeScaffoldFile(projectRoot, componentFile, componentSource);
 
 const rel = (file) => path.relative(projectRoot, file).replaceAll('\\', '/');
 console.log(`\n${ui.created('section', componentName, rel(componentFile))}`);
 console.log(ui.detail(`Schema     ${rel(schemaFile)}`));
-console.log(ui.detail(`Page       ${rel(pageFile)}${pageExists ? '  (existing, unchanged)' : '  (created)'}`));
+console.log(ui.detail(`Page       ${rel(pageFile)}  (${pageStatus})`));
 console.log(
-  `${pageExists
-    ? ui.tip(`Add ${componentName} to the page's composition in ${ui.command(rel(pageFile))} if needed.`)
+  `${pageStatus === 'existing, unchanged'
+    ? ui.tip(`${ui.command(rel(pageFile))} is not composed from sections. ${componentName} reads its ${prefix}* fields from it, so add it by hand.`)
     : ui.hint('Next', `${ui.command('pnpm dev')} ${c.dim('to see the section on the page')}`)}\n`,
 );

@@ -13,6 +13,7 @@ import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { onMakeShell as onMakeNextShell } from '../../lib/next-adapter.js';
 import { onMakeIsland } from '../../lib/react-adapter.js';
+import { scanForEditableSchemas } from '../../lib/hydration/editable-schemas.js';
 import { blankComments, scanForHydrationIslands } from '../../lib/hydration/islands-scanner.js';
 
 const compiler = fileURLToPath(new URL('../../', import.meta.url));
@@ -69,6 +70,35 @@ describe('fresh scaffolds typecheck', () => {
     const result = cli('make:section', 'Hero', '--fields=title:text,description:richText,showImage:boolean');
     expect(result.status, result.stderr).toBe(0);
     expect(typeErrors(['src/components/Hero.tsx'])).toEqual([]);
+  });
+
+  it('make:section with a multi-word name (GAP-006) and several sections on one page (GAP-007)', () => {
+    const names = ['TranslatorHero', 'Languages', 'OpeningHours'];
+    for (const name of names) {
+      const result = cli('make:section', name);
+      expect(result.status, result.stderr).toBe(0);
+    }
+    expect(typeErrors(names.map((n) => `src/components/${n}.tsx`))).toEqual([]);
+    // The compiler's own scanner, which registers the fields in WordPress, sees them too.
+    expect(Object.keys(scanForEditableSchemas(root)['front-page'])).toEqual([
+      'translator_hero_title',
+      'translator_hero_description',
+      'languages_title',
+      'languages_description',
+      'opening_hours_title',
+      'opening_hours_description',
+    ]);
+  });
+
+  it('make:section leaves a hand-written page schema unchanged and says so', () => {
+    const page = path.join(root, 'cms/editables/front-page.ts');
+    const source = "import { defineEditable, text } from '@forgewp/react';\nexport const editable = defineEditable({ intro: text() });\n";
+    fs.mkdirSync(path.dirname(page), { recursive: true });
+    fs.writeFileSync(page, source);
+    const result = cli('make:section', 'Hero');
+    expect(result.status, result.stderr).toBe(0);
+    expect(fs.readFileSync(page, 'utf8')).toBe(source);
+    expect(result.stdout).toContain('add it by hand');
   });
 
   it('Next.js make:shell (GAP-002): save receives children', async () => {
