@@ -4,8 +4,15 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
-## Unreleased
+## 2026-12-03: 0.6.2 patch
 
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.1 → **0.6.2** |
+| `@forgewp/react` | 0.6.1 → **0.6.2** |
+| `create-forgewp` | 0.6.1 → **0.6.2** |
+
+New projects install `@forgewp/react` and `@forgewp/compiler` `^0.6.2`.
 Fixes found by ForgeWP Cloud, which runs every scaffolder on a fresh project
 and expects `tsc`, `forgewp doctor` and `forgewp export` to pass untouched.
 
