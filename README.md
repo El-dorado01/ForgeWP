@@ -97,7 +97,7 @@ See the [CLI reference](https://www.forgewp.dev/docs/core/cli-reference/command-
 
 Local preview and generated-output tests support development, but real WordPress acceptance is essential for cookies, authorization, mail delivery, editor behavior and plugin compatibility. Auth UI gates and displayed role or JWT claims do not authorize access to protected data.
 
-The [active improvement brief](FORGEWP_FRAMEWORK_UX_AND_CONTENT_MODEL_IMPROVEMENT_BRIEF.md) tracks remaining acceptance and framework work. The [Auth security review](audit/auth-security-review.md) records the implemented request/session controls and their deployment limits. Companion WordPress plugin ZIP export remains planned work; theme `src/server` code is currently theme-bound.
+The [active improvement brief](FORGEWP_FRAMEWORK_UX_AND_CONTENT_MODEL_IMPROVEMENT_BRIEF.md) tracks remaining acceptance and framework work. The [Auth security review](audit/auth-security-review.md) records the implemented request/session controls and their deployment limits. `forgewp export` also writes a `<slug>-companion.zip` WordPress plugin next to the theme ZIP. It carries the backend half of the theme (content types, REST contracts, forms, auth, settings and `src/server/plugin/` code with its Composer dependencies), so that contract survives a theme switch or a decoupled deployment. The same backend is embedded in the theme and loads only when the companion plugin is not active.
 
 ## Work on the framework
 
