@@ -4,6 +4,36 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
+## Unreleased
+
+Fixes found by ForgeWP Cloud, which runs every scaffolder on a fresh project
+and expects `tsc`, `forgewp doctor` and `forgewp export` to pass untouched.
+
+### Fixes
+
+- **`make:section` output passes `tsc`** (`@forgewp/react`). `buildPageEditable()`,
+  `pickEditable()` and `mergeEditable()` now keep each field's type, so
+  `getEditableDefaults()` and `useWpMeta()` give `string` for a text field
+  instead of the union of every field type. As a side effect, a `pickEditable()`
+  map that names a key the page schema does not have is now a type error
+  (it used to be silently empty at runtime).
+- **Next.js `make:shell` output passes `tsc`** (`@forgewp/react`). `defineBlock()`'s
+  `save` component receives `children` (a shell's inner blocks) in its props type.
+- **`make:island` no longer breaks `forgewp export`** on Vite React
+  (`@forgewp/compiler`). The island scanner ignored nothing: the `<Hydrate>`
+  example in the new island's doc comment was read as an island named
+  `hydrate`, and export failed with "missing compiled chunk". Comments are now
+  skipped, including commented-out JSX.
+- **`forgewp add` for ForgeWP components works offline** (`@forgewp/compiler`).
+  `404`, `fade-reveal`, `hero-section`, `navbar`, `premium-gallery` and
+  `pricing-table` install from `@forgewp/ui` without running shadcn. Other
+  components run a pinned shadcn CLI (4.23.1) instead of `shadcn@latest`, and a
+  failed install says which hosts it needs.
+- **`hospitality` example:** the front page schema was missing the
+  `mediaPartners → media_partners` rename, so the page registered the field as
+  `partners_mediaPartners` while the component read `partners_media_partners`.
+  Found by the stricter `pickEditable()` types.
+
 ## 2026-11-25: release from GitHub
 
 | Package | Version |

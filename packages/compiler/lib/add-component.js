@@ -14,6 +14,13 @@ import { createUi } from './terminal-ui.js';
 const ui = createUi();
 const { c } = ui;
 
+/**
+ * shadcn CLI version `forgewp add` runs. Pinned so a shadcn release cannot
+ * change what `forgewp add` installs without a ForgeWP release; bump it
+ * deliberately and re-test.
+ */
+export const SHADCN_VERSION = '4.23.1';
+
 // ─────────────────────────────────────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────────────────────────────────────
@@ -96,24 +103,31 @@ export async function addComponent(component, options) {
   // ── Step 2: Detect package manager ────────────────────────────────────────
   const { installCmd, shadcnCmd } = detectPackageManager(projectRoot);
 
-  // ── Step 3: Run shadcn add (primary install source for everything) ─────────
-  console.log(ui.step(`Installing ${component} via shadcn`));
-  try {
-    execSync(`${shadcnCmd} add ${component} --yes`, {
-      stdio: 'inherit',
-      cwd: projectRoot,
-      shell: process.platform === 'win32',
-    });
-  } catch (err) {
-    // shadcn may fail for ForgeWP-native components not in the shadcn registry.
-    // If we have a local override, that's fine — we'll install it ourselves below.
-    if (!hasLocalOverride) {
-      throw new Error(
-        `Failed to install "${component}" via shadcn, and no ForgeWP local override exists.\n` +
-          `Details: ${err.message}`,
-      );
+  // ── Step 3: Run shadcn add (primary install source, except ForgeWP-native) ──
+  // ForgeWP-native components ship whole in @forgewp/ui (registry.json
+  // `source: "forgewp"`): they need neither shadcn nor the network.
+  const forgewpNative = hasLocalOverride && localRegistry.meta?.source === 'forgewp';
+  if (!forgewpNative) {
+    console.log(ui.step(`Installing ${component} via shadcn`));
+    try {
+      execSync(`${shadcnCmd} add ${component} --yes`, {
+        stdio: 'inherit',
+        cwd: projectRoot,
+        shell: process.platform === 'win32',
+      });
+    } catch (err) {
+      // shadcn may fail for ForgeWP components not in the shadcn registry.
+      // If we have a local override, that's fine — we'll install it ourselves below.
+      if (!hasLocalOverride) {
+        throw new Error(
+          `Failed to install "${component}" via shadcn, and no ForgeWP local override exists.\n` +
+            `shadcn components download from https://ui.shadcn.com and the npm registry; ` +
+            `check the name and that both are reachable.\n` +
+            `Details: ${err.message}`,
+        );
+      }
+      console.log(ui.warn(`shadcn does not know "${component}" — using ForgeWP local registry instead.`));
     }
-    console.log(ui.warn(`shadcn does not know "${component}" — using ForgeWP local registry instead.`));
   }
 
   // ── Step 5: Install ForgeWP local override (if present) ───────────────────
@@ -181,7 +195,7 @@ function ensureComponentsJson(projectRoot) {
     console.log(ui.done(`Created components.json (shadcn configuration)`));
   } catch (err) {
     console.log(ui.warn(`Could not create components.json: ${err.message}`));
-    console.log(ui.detail(`Run "pnpm dlx shadcn@latest init" to initialize shadcn manually.`));
+    console.log(ui.detail(`Run "pnpm dlx shadcn@${SHADCN_VERSION} init" to initialize shadcn manually.`));
   }
 }
 
@@ -191,23 +205,23 @@ function ensureComponentsJson(projectRoot) {
  */
 function detectPackageManager(projectRoot) {
   let installCmd = 'npm install --save-dev';
-  let shadcnCmd = 'npx shadcn@latest';
+  let shadcnCmd = `npx shadcn@${SHADCN_VERSION}`;
 
   let current = projectRoot;
   while (current) {
     if (existsSync(path.join(current, 'pnpm-lock.yaml'))) {
       installCmd = 'pnpm add -D';
-      shadcnCmd = 'pnpm dlx shadcn@latest';
+      shadcnCmd = `pnpm dlx shadcn@${SHADCN_VERSION}`;
       break;
     }
     if (existsSync(path.join(current, 'yarn.lock'))) {
       installCmd = 'yarn add -D';
-      shadcnCmd = 'yarn dlx shadcn@latest';
+      shadcnCmd = `yarn dlx shadcn@${SHADCN_VERSION}`;
       break;
     }
     if (existsSync(path.join(current, 'bun.lockb'))) {
       installCmd = 'bun add -d';
-      shadcnCmd = 'bunx --bun shadcn@latest';
+      shadcnCmd = `bunx --bun shadcn@${SHADCN_VERSION}`;
       break;
     }
     const parent = path.dirname(current);

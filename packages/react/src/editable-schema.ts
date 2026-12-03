@@ -203,12 +203,41 @@ export interface PageEditableSectionSource {
   rename?: Record<string, string>;
 }
 
+/** `A | B | C` → `A & B & C`. */
+type UnionToIntersection<U> = (
+  U extends unknown ? (arg: U) => void : never
+) extends (arg: infer I) => void
+  ? I
+  : never;
+
+/** Flattens an intersection into one object type (readable hovers, clean inference). */
+type Simplify<T> = { [K in keyof T]: T[K] } & {};
+
+/** Page-level fields one section contributes: `prefix` + (`rename[key]` ?? `key`). */
+type SectionPageFields<S> = S extends {
+  schema: infer Schema extends EditableSchema;
+}
+  ? {
+      [K in keyof Schema & string as `${S extends { prefix: infer P extends string } ? P : ''}${S extends {
+        rename: infer R;
+      }
+        ? K extends keyof R
+          ? R[K] extends string
+            ? R[K]
+            : K
+          : K
+        : K}`]: Schema[K];
+    }
+  : never;
+
 /**
  * Flatten section schemas into one page-level `defineEditable` schema.
+ * Field types are kept, so `getEditableDefaults()` of the result infers
+ * `string` for a text field instead of the union of every field type.
  */
-export function buildPageEditable(
-  sections: PageEditableSectionSource[],
-): EditableSchema {
+export function buildPageEditable<
+  const Sections extends readonly PageEditableSectionSource[],
+>(sections: Sections): Simplify<UnionToIntersection<SectionPageFields<Sections[number]>>> {
   const out: EditableSchema = {};
   for (const { schema, prefix = '', rename = {} } of sections) {
     for (const [key, field] of Object.entries(schema)) {
@@ -217,44 +246,53 @@ export function buildPageEditable(
       out[pageKey] = field;
     }
   }
-  return out;
+  return out as Simplify<UnionToIntersection<SectionPageFields<Sections[number]>>>;
 }
+
+/** Fields picked by `pickEditable`: an attribute name → schema key map, or a key list. */
+type PickedFields<T extends EditableSchema, Map> = Map extends readonly (infer Key)[]
+  ? { [K in Key & keyof T & string]: T[K] }
+  : {
+      [A in keyof Map & string as Map[A] extends keyof T ? A : never]: T[Map[A] & keyof T];
+    };
 
 /**
  * Pick / rename fields from a page (or other) schema for a block attribute bag.
  */
-export function pickEditable<T extends EditableSchema>(
-  schema: T,
-  map:
+export function pickEditable<
+  T extends EditableSchema,
+  const Map extends
     | Partial<Record<string, keyof T & string>>
     | readonly (keyof T & string)[],
-): EditableSchema {
+>(schema: T, map: Map): Simplify<PickedFields<T, Map>> {
   const out: EditableSchema = {};
   if (Array.isArray(map)) {
     for (const key of map) {
       const field = schema[key as string];
       if (field) out[key as string] = field;
     }
-    return out;
+    return out as Simplify<PickedFields<T, Map>>;
   }
   for (const [attrKey, schemaKey] of Object.entries(map)) {
     if (!schemaKey) continue;
     const field = schema[schemaKey as string];
     if (field) out[attrKey] = field;
   }
-  return out;
+  return out as Simplify<PickedFields<T, Map>>;
 }
 
 /**
  * Merge multiple editable schemas into one block attribute bag.
  */
-export function mergeEditable(...parts: EditableSchema[]): EditableSchema {
+export function mergeEditable<const Parts extends readonly EditableSchema[]>(
+  ...parts: Parts
+): Simplify<UnionToIntersection<Parts[number]>> {
   const out: EditableSchema = {};
   for (const part of parts) {
     if (!part || typeof part !== 'object') continue;
     Object.assign(out, part);
   }
-  return out;
+  return out as Simplify<UnionToIntersection<Parts[number]>>;
 }
 
 export function text(options: Omit<TextField, 'type'> = {}): TextField {

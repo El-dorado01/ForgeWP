@@ -8,6 +8,7 @@ import {
   useEffect,
   createContext,
   type FormEvent,
+  type ReactNode,
 } from 'react';
 import { WpPostContext } from './context.js';
 import type { WpPost, WpQueryArgs, WpQueryResults, WpMenuItem } from './types.js';
@@ -1636,8 +1637,13 @@ export interface BlockDefinition<TAttrs = Record<string, any>> {
    * The default (`fallback`) prefers `edit` so editor and visitor markup can share a source.
    */
   editorPreviewMode?: 'fallback' | 'override';
+  /**
+   * Static markup. Parent shells (`innerBlocks`) receive their inner blocks
+   * as `children`.
+   */
   save?: ComponentType<{
     attributes: TAttrs;
+    children?: ReactNode;
   }>;
 }
 

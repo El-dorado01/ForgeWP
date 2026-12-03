@@ -6,6 +6,28 @@ import {
   readComponentSource,
 } from './is-interactive.js';
 import { getComponentRootClassName } from './root-class-extractor.js';
+import { tryParseSource } from '../blocks/ast-parser.js';
+
+/**
+ * `content` with every comment replaced by spaces (newlines kept, so offsets
+ * and line numbers stay the same). The `<Hydrate>` scan below is text-based;
+ * without this, a `<Hydrate>` mentioned in a JSDoc example or a commented-out
+ * JSX block was read as a real island (the `make:island` scaffold's own doc
+ * comment broke `forgewp export` with "missing compiled chunk for island(s):
+ * hydrate"). Unparsable source is returned unchanged.
+ */
+export function blankComments(content) {
+  const ast = tryParseSource(content);
+  const comments = ast?.comments;
+  if (!comments?.length) return content;
+  let out = '';
+  let last = 0;
+  for (const comment of comments) {
+    out += content.slice(last, comment.start) + content.slice(comment.start, comment.end).replace(/[^\n]/g, ' ');
+    last = comment.end;
+  }
+  return out + content.slice(last);
+}
 
 /** True when `content` contains a JSX opening/self-closing tag for `tagName`. */
 function sourceUsesJsxTag(content, tagName) {
@@ -209,7 +231,7 @@ export function scanForHydrationIslands(themeRoot) {
       // (referencing the extracted island components by tag name) — not the
       // dev's original, unmodified content — is what actually determines
       // which components need their own hydration bundle.
-      const content = readComponentSource(filePath);
+      const content = blankComments(readComponentSource(filePath));
 
       // Matches <Hydrate ...> ... </Hydrate>
       const hydrateRegex = /<Hydrate\b([\s\S]*?)>([\s\S]*?)<\/Hydrate>/g;
@@ -285,7 +307,7 @@ export function scanForHydrationIslands(themeRoot) {
       // (referencing the extracted island components by tag name) — not the
       // dev's original, unmodified content — is what actually determines
       // which components need their own hydration bundle.
-      const content = readComponentSource(filePath);
+      const content = blankComments(readComponentSource(filePath));
       for (const exportName of interactiveExports.keys()) {
         if (sourceUsesJsxTag(content, exportName)) {
           const kebabName = toKebabName(exportName);
@@ -418,7 +440,7 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
       // (referencing the extracted island components by tag name) — not the
       // dev's original, unmodified content — is what actually determines
       // which components need their own hydration bundle.
-      const content = readComponentSource(filePath);
+      const content = blankComments(readComponentSource(filePath));
       const hydrateRegex = /<Hydrate\b([\s\S]*?)>([\s\S]*?)<\/Hydrate>/g;
       let match;
       while ((match = hydrateRegex.exec(content)) !== null) {
@@ -505,7 +527,7 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
       // (referencing the extracted island components by tag name) — not the
       // dev's original, unmodified content — is what actually determines
       // which components need their own hydration bundle.
-      const content = readComponentSource(filePath);
+      const content = blankComments(readComponentSource(filePath));
       for (const [exportName, compFullPath] of interactiveExports) {
         if (sourceUsesJsxTag(content, exportName)) {
           const kebabName = toKebabName(exportName);

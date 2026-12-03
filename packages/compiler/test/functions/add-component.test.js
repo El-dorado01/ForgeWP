@@ -15,7 +15,7 @@ vi.mock('node:child_process', () => ({
 }));
 
 import { execSync } from 'node:child_process';
-import { addComponent } from '../../lib/add-component.js';
+import { addComponent, SHADCN_VERSION } from '../../lib/add-component.js';
 
 describe('addComponent', () => {
   let projectRoot;
@@ -59,10 +59,29 @@ describe('addComponent', () => {
 
     await addComponent('navbar', { style: 'shadcn', overwrite: true });
 
-    expect(execSync).toHaveBeenCalledOnce();
+    // navbar is ForgeWP-native (@forgewp/ui): no shadcn, no network.
+    expect(execSync).not.toHaveBeenCalled();
     expect(readFileSync(targetFile, 'utf8')).not.toBe(
       'export const Navbar = () => null;',
     );
     expect(existsSync(path.join(projectRoot, 'components.json'))).toBe(true);
+  });
+
+  it('installs every ForgeWP-native component without shadcn or the network', async () => {
+    for (const name of ['404', 'fade-reveal', 'hero-section', 'navbar', 'premium-gallery', 'pricing-table']) {
+      await addComponent(name, { style: 'shadcn' });
+      expect(existsSync(path.join(projectRoot, 'src', 'components', 'ui', `${name}.tsx`)), name).toBe(true);
+    }
+    expect(execSync).not.toHaveBeenCalled();
+  });
+
+  it('runs a pinned shadcn version for shadcn components and explains a failure', async () => {
+    vi.mocked(execSync).mockImplementation(() => {
+      throw new Error('Request was cancelled');
+    });
+    await expect(addComponent('button', { style: 'shadcn' })).rejects.toThrow(/ui\.shadcn\.com[\s\S]*Request was cancelled/);
+    const command = String(vi.mocked(execSync).mock.calls[0]?.[0]);
+    expect(command).toMatch(new RegExp(`shadcn@${SHADCN_VERSION.replace(/\./g, '\\.')} add button --yes$`));
+    expect(command).not.toContain('@latest');
   });
 });
