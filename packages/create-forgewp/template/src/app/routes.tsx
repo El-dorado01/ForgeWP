@@ -23,6 +23,16 @@ for (const filePath in layoutModules) {
 }
 
 /**
+ * A page module's component: its default export, or else its only exported
+ * function (pages scaffolded before 0.6.4 had a named export only).
+ */
+function pageComponent(mod: any): ComponentType<any> | undefined {
+  if (mod?.default) return mod.default;
+  const fns = Object.values(mod ?? {}).filter((v) => typeof v === "function");
+  return fns.length === 1 ? (fns[0] as ComponentType<any>) : undefined;
+}
+
+/**
  * Layout-aware wrapper for local React dev routing.
  * Resolves layout dynamically from `export const pageConfig = { layout: '...' }`
  */
@@ -31,7 +41,7 @@ function withLayout(componentOrModule: any, customConfig?: any) {
     const Component =
       typeof componentOrModule === "function"
         ? componentOrModule
-        : componentOrModule?.default || (() => null);
+        : pageComponent(componentOrModule) || (() => null);
 
     const config =
       customConfig ||

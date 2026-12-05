@@ -4,6 +4,21 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
+## Unreleased
+
+### Fixes
+
+- **A page made with `make:page` shows its content in the local preview**
+  (`@forgewp/compiler`, `create-forgewp`). `make:page` wrote only a named export,
+  and the routes file's `withLayout()` rendered the module's default export, so a
+  page imported as the routes file documents (`import * as AboutPage`) showed only
+  the layout. Every check passed, because the layout alone renders without errors.
+  `make:page` now also writes `export default`, and `withLayout()` falls back to
+  a module's only exported component, so pages scaffolded before this fix render
+  too. Existing projects get the fallback the next time the compiler regenerates
+  `src/app/routes.tsx`, or by copying `pageComponent()` from the new template.
+  Found by ForgeWP Cloud (GAP-008).
+
 ## 2026-12-03: 0.6.3 patch
 
 | Package | Version |
