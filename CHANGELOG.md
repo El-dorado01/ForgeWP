@@ -4,7 +4,14 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
-## Unreleased
+## 2026-12-05: 0.6.4 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.3 → **0.6.4** |
+| `create-forgewp` | 0.6.3 → **0.6.4** |
+
+New projects install `@forgewp/compiler` `^0.6.4`. `@forgewp/react` stays at 0.6.2.
 
 ### Fixes
 
