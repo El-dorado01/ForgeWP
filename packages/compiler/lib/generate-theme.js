@@ -85,6 +85,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  * @param {string} [options.headerHtml]
  * @param {string} [options.footerHtml]
  * @param {string} [options.headHtml]
+ * @param {string} [options.frontPageHeadHtml]
  * @param {string} [options.singleHeadHtml]
  * @param {string} [options.singleHtml]
  * @param {string} [options.notFoundHtml]
@@ -104,6 +105,7 @@ export async function generateTheme({
   headerHtml = '',
   footerHtml = '',
   headHtml = '',
+  frontPageHeadHtml = '',
   singleHeadHtml = '',
   singleHtml = '',
   notFoundHtml = '',
@@ -1023,6 +1025,13 @@ export async function generateTheme({
     writeFileSync(
       path.join(staticDir, 'head.html'),
       replaceAssetPlaceholders(effectiveHeadHtml),
+      'utf8',
+    );
+  }
+  if (frontPageHeadHtml) {
+    writeFileSync(
+      path.join(staticDir, 'front-page-head.html'),
+      replaceAssetPlaceholders(frontPageHeadHtml),
       'utf8',
     );
   }

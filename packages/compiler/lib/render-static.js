@@ -5,6 +5,7 @@ const OPTIONAL_HTML_FIELDS = [
   'headerHtml',
   'footerHtml',
   'headHtml',
+  'frontPageHeadHtml',
   'singleHtml',
   'singleHeadHtml',
   'notFoundHtml',

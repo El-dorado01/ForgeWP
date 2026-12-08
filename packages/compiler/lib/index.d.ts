@@ -454,6 +454,8 @@ export interface ForgeWPStaticMarkup {
   headerHtml?: string;
   footerHtml?: string;
   headHtml?: string;
+  /** Head for the front page only (its own SEO props); head.html stays the fallback. */
+  frontPageHeadHtml?: string;
   singleHtml?: string;
   singleHeadHtml?: string;
   notFoundHtml?: string;

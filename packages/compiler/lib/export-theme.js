@@ -164,6 +164,7 @@ export async function exportTheme(options) {
     headerHtml: markup.headerHtml,
     footerHtml: markup.footerHtml,
     headHtml: markup.headHtml,
+    frontPageHeadHtml: markup.frontPageHeadHtml,
     singleHeadHtml: markup.singleHeadHtml,
     notFoundHtml: markup.notFoundHtml,
     archiveHtml: markup.archiveHtml,

@@ -79,9 +79,9 @@ export default function HomePage() {
     const rawAppHtml = readFileSync(path.join(root, '.forgewp', 'render', 'app.html'), 'utf8');
     const phpHtml = processMarkup(rawAppHtml, 'i18n-test');
 
-    expect(phpHtml).toContain("<?php echo __('Fresh bread every morning', 'i18n-test'); ?>");
-    expect(phpHtml).toContain("<?php echo __('baker\\'s special', 'i18n-test'); ?>");
-    expect(phpHtml).toContain("<?php echo __('Order now', 'i18n-test'); ?>");
+    expect(phpHtml).toContain("<?php echo esc_html__('Fresh bread every morning', 'i18n-test'); ?>");
+    expect(phpHtml).toContain("<?php echo esc_html__('baker\\'s special', 'i18n-test'); ?>");
+    expect(phpHtml).toContain("<?php echo esc_html__('Order now', 'i18n-test'); ?>");
     expect(phpHtml).not.toContain('<h1>Fresh bread every morning</h1>');
 
     const checkPhpPath = path.join(root, 'content.php');

@@ -332,7 +332,7 @@ $__pll_lang = 'fr';
 function pll_current_language() { global $__pll_lang; return $__pll_lang; }
 function pll_default_language() { return 'en'; }
 function __($s, $d = 'default') { return $d === 'my-theme' ? '[FR]' . $s : $s; }
-function esc_html__($s, $d = 'default') { return $s; }
+function esc_html__($s, $d = 'default') { return htmlspecialchars(__($s, $d), ENT_QUOTES, 'UTF-8'); }
 function esc_html_e($s, $d = 'default') { echo $s; }
 function esc_attr_e($s, $d = 'default') { echo $s; }
 function esc_html($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }

@@ -41,6 +41,12 @@ describe('SEO head & JSON-LD schema compilation (GAP-011, GAP-012)', () => {
     });
   });
 
+  it('GAP-012: escapes "<" in JSON-LD strings so a value cannot close the script tag', () => {
+    const compiled = compileSchemaObject(`{ name: "Bad </script><script>alert(1)</script>" }`, '');
+    expect(compiled).not.toContain('</script>');
+    expect(JSON.parse(compiled).name).toBe('Bad </script><script>alert(1)</script>');
+  });
+
   it('GAP-012: extracts schema from <WpHead schema={{ ... }} /> even with strings containing braces and dynamic PHP expressions', () => {
     const tmp = mkdtempSync(path.join(os.tmpdir(), 'forgewp-seo-schema-'));
     try {
@@ -86,7 +92,7 @@ export default function HomePage() {
     }
   });
 
-  it('GAP-011: merges front page <WpHead> over layout <WpHead> in .forgewp/render/head.html', () => {
+  it('GAP-011: writes the front page <WpHead> merged over the layout to front-page-head.html, leaving head.html layout-only', () => {
     const tmp = mkdtempSync(path.join(os.tmpdir(), 'forgewp-front-seo-'));
     try {
       symlinkSync(path.join(compilerRoot, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
@@ -132,11 +138,59 @@ export default function HomePage() {
         { cwd: tmp, encoding: 'utf8', timeout: 30000 },
       );
       expect(res.status, res.stderr).toBe(0);
+      const frontHead = readFileSync(path.join(tmp, '.forgewp', 'render', 'front-page-head.html'), 'utf8');
+      expect(frontHead).toContain('<title>Crumb & Co — Bakery</title>');
+      expect(frontHead).toContain('<meta name="description" content="Fresh sourdough every morning">');
+      expect(frontHead).toContain('<meta property="og:image" content="/layout-og.png">');
+      expect(frontHead).toContain('"name": "Crumb & Co"');
+      // head.html is the fallback for posts, 404, search and archives, so the
+      // front page's title, description and schema must not leak into it.
       const headHtml = readFileSync(path.join(tmp, '.forgewp', 'render', 'head.html'), 'utf8');
-      expect(headHtml).toContain('<title>Crumb & Co — Bakery</title>');
-      expect(headHtml).toContain('<meta name="description" content="Fresh sourdough every morning">');
-      expect(headHtml).toContain('<meta property="og:image" content="/layout-og.png">');
-      expect(headHtml).toContain('"name": "Crumb & Co"');
+      expect(headHtml).toContain('<title>Layout Default Title</title>');
+      expect(headHtml).toContain('<meta name="description" content="Layout fallback description">');
+      expect(headHtml).not.toContain('Crumb & Co');
+      expect(headHtml).not.toContain('application/ld+json');
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('front-page head resolution (GAP-011)', () => {
+  it('serves front-page-head.html on the front page and head.html everywhere else', async () => {
+    const { buildRoutingPhp } = await import('../../lib/functions/routing.js');
+    const php = buildRoutingPhp({}, 'array()', 'array()', 'array()', 'array()', []);
+    const start = php.indexOf('function forgewp_resolve_head_target()');
+    const end = php.indexOf('\n}\n', start);
+    expect(start).toBeGreaterThan(-1);
+    const resolver = php.slice(start, end + 2);
+
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'forgewp-head-target-'));
+    try {
+      mkdirSync(path.join(tmp, 'forgewp-static'));
+      for (const f of ['head.html', 'front-page-head.html', 'single-head.html']) {
+        writeFileSync(path.join(tmp, 'forgewp-static', f), f);
+      }
+      const run = (front, singular) => {
+        const script = `<?php
+function get_template_directory() { return ${JSON.stringify(tmp)}; }
+function get_page_template_slug() { return ''; }
+function is_front_page() { return ${front}; }
+function is_singular() { return ${singular}; }
+function get_post_type() { return 'post'; }
+function is_tax() { return false; }
+function is_post_type_archive() { return false; }
+function is_archive() { return false; }
+${resolver}
+echo basename(forgewp_resolve_head_target());`;
+        const res = spawnSync('php', [], { encoding: 'utf8', input: script });
+        expect(res.status, res.stderr).toBe(0);
+        return res.stdout.trim();
+      };
+      expect(run('true', 'true')).toBe('front-page-head.html'); // static front page
+      expect(run('true', 'false')).toBe('front-page-head.html'); // posts on front
+      expect(run('false', 'true')).toBe('single-head.html');
+      expect(run('false', 'false')).toBe('head.html'); // 404, search, …
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

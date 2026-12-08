@@ -1,5 +1,6 @@
 import {
   existsSync,
+  rmSync,
   readFileSync,
   mkdirSync,
   writeFileSync,
@@ -829,7 +830,13 @@ const cleanAppHtml = appHtml.replace(
 // ── Compile Dynamic WordPress Template Hierarchy ──────────────────────────────
 const layoutSeo = extractSeoPropsFromSource(layoutPath);
 const frontPageSeo = extractSeoPropsFromSource(appPagePath);
-let headHtml = buildHeadHtml(layoutSeo, frontPageSeo);
+// head.html is the fallback head for every view without its own head file
+// (posts, 404, search, archives), so it carries the layout's SEO only. The
+// front page's own <SEO> props go to front-page-head.html, which WordPress
+// uses on the front page alone.
+let headHtml = buildHeadHtml(layoutSeo);
+const frontPageHasSeo = Object.keys(frontPageSeo).length > 0;
+let frontPageHeadHtml = frontPageHasSeo ? buildHeadHtml(layoutSeo, frontPageSeo) : '';
 // Intermediate page HTML for the theme generator, kept in its own folder so
 // .forgewp/ only shows what people use (ZIPs, out/, cache/). Earlier versions
 // wrote these files loose into .forgewp/: remove those leftovers.
@@ -958,8 +965,15 @@ writeFileSync(path.join(outDir, 'app.html'), cleanAppHtml, 'utf8');
 let finalHeadHtml = headHtml;
 if (layoutExtraHeadTags) {
   finalHeadHtml += '\n' + layoutExtraHeadTags;
+  if (frontPageHeadHtml) frontPageHeadHtml += '\n' + layoutExtraHeadTags;
 }
 writeFileSync(path.join(outDir, 'head.html'), finalHeadHtml, 'utf8');
+const frontPageHeadPath = path.join(outDir, 'front-page-head.html');
+if (frontPageHeadHtml) {
+  writeFileSync(frontPageHeadPath, frontPageHeadHtml, 'utf8');
+} else if (existsSync(frontPageHeadPath)) {
+  rmSync(frontPageHeadPath);
+}
 
 // ── Compile Custom Page Templates ──────────────────────────────────────────────
 const pagesDir = path.join(themeRoot, 'src', 'app', 'pages');

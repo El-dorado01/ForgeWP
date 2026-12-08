@@ -75,6 +75,12 @@ function getObjectKey(prop) {
   throw new Error(`Unsupported schema property key type: ${k.type}`);
 }
 
+// JSON for inside <script type="application/ld+json">: a "<" in a value
+// (for example "</script>") would end the tag early, so write it as \u003c.
+function jsonLd(value) {
+  return JSON.stringify(value).replace(/</g, '\\u003c');
+}
+
 function serializeAstNode(node, rawSource, fileSrc, localVars, translateFn, depth = 0) {
   if (depth > 32) throw new Error('Schema object nesting too deep');
   if (!node) throw new Error('Empty schema node');
@@ -87,26 +93,26 @@ function serializeAstNode(node, rawSource, fileSrc, localVars, translateFn, dept
       return serializeAstNode(node.expression, rawSource, fileSrc, localVars, translateFn, depth + 1);
 
     case 'StringLiteral':
-      return JSON.stringify(node.value);
+      return jsonLd(node.value);
 
     case 'NumericLiteral':
-      return JSON.stringify(node.value);
+      return jsonLd(node.value);
 
     case 'BooleanLiteral':
-      return JSON.stringify(node.value);
+      return jsonLd(node.value);
 
     case 'NullLiteral':
       return 'null';
 
     case 'UnaryExpression':
       if (node.operator === '-' && node.argument?.type === 'NumericLiteral') {
-        return JSON.stringify(-node.argument.value);
+        return jsonLd(-node.argument.value);
       }
       break;
 
     case 'TemplateLiteral':
       if (node.expressions.length === 0) {
-        return JSON.stringify(node.quasis.map((q) => q.value.cooked ?? q.value.raw).join(''));
+        return jsonLd(node.quasis.map((q) => q.value.cooked ?? q.value.raw).join(''));
       }
       break;
 
@@ -133,7 +139,7 @@ function serializeAstNode(node, rawSource, fileSrc, localVars, translateFn, dept
         if (prop.type !== 'ObjectProperty') {
           throw new Error(`Unsupported object member "${prop.type}" in <WpHead schema={...}>`);
         }
-        const key = JSON.stringify(getObjectKey(prop));
+        const key = jsonLd(getObjectKey(prop));
         const val = serializeAstNode(prop.value, rawSource, fileSrc, localVars, translateFn, depth + 1);
         entries.push(`${key}: ${val}`);
       }
@@ -147,7 +153,7 @@ function serializeAstNode(node, rawSource, fileSrc, localVars, translateFn, dept
       }
       const phpVal = translateFn(node.name, '');
       if (phpVal) {
-        return phpVal.includes('<?php') ? `"${phpVal}"` : JSON.stringify(phpVal);
+        return phpVal.includes('<?php') ? `"${phpVal}"` : jsonLd(phpVal);
       }
       break;
     }
@@ -160,7 +166,7 @@ function serializeAstNode(node, rawSource, fileSrc, localVars, translateFn, dept
         if (phpVal.includes('<?php')) {
           return `"${phpVal}"`;
         }
-        return JSON.stringify(phpVal);
+        return jsonLd(phpVal);
       }
       break;
     }

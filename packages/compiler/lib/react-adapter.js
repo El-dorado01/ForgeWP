@@ -71,6 +71,7 @@ export async function renderStaticMarkup(themeRoot) {
   const headerHtmlPath = path.join(outDir, 'header.html');
   const footerHtmlPath = path.join(outDir, 'footer.html');
   const headHtmlPath = path.join(outDir, 'head.html');
+  const frontPageHeadHtmlPath = path.join(outDir, 'front-page-head.html');
   const singleHtmlPath = path.join(outDir, 'single.html');
   const singleHeadHtmlPath = path.join(outDir, 'single-head.html');
   const notFoundHtmlPath = path.join(outDir, '404.html');
@@ -86,6 +87,9 @@ export async function renderStaticMarkup(themeRoot) {
       : '',
     headHtml: existsSync(headHtmlPath)
       ? readFileSync(headHtmlPath, 'utf8')
+      : '',
+    frontPageHeadHtml: existsSync(frontPageHeadHtmlPath)
+      ? readFileSync(frontPageHeadHtmlPath, 'utf8')
       : '',
     singleHtml: existsSync(singleHtmlPath)
       ? readFileSync(singleHtmlPath, 'utf8')

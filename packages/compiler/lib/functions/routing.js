@@ -550,7 +550,15 @@ function forgewp_resolve_head_target() {
         }
     }
     
-    // 2. Singular Custom Post Type / Post / Page
+    // 2. Front page (its own <SEO> props; head.html is the shared fallback)
+    if (is_front_page()) {
+        $target = "{$dir}/front-page-head.html";
+        if (file_exists($target)) {
+            return $target;
+        }
+    }
+    
+    // 3. Singular Custom Post Type / Post / Page
     if (is_singular()) {
         $post_type = get_post_type();
         $target = "{$dir}/single-{$post_type}-head.html";

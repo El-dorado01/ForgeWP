@@ -307,18 +307,21 @@ if (function_exists('pll_the_languages')) {
   processed = processed.replace(/<\/forgewp-language-switcher>/g, '');
 
   // ── useWpI18n strings → esc_html__() ──
-  // Matches __FORGEWP_I18N_<text>__ and emits <?php echo __('text', 'textdomain'); ?>
+  // Matches __FORGEWP_I18N_<text>__ and emits <?php echo esc_html__('text', 'textdomain'); ?>
   // The regex allows spaces and most characters inside the token; double-underscore terminates.
+  // esc_html__ also escapes quotes, so the output is safe in text and in attributes.
   processed = processed.replace(
     /__FORGEWP_I18N_([^_](?:[^_]|_(?!_))*?)__/g,
     (match, text) => {
-      // Decode any HTML entities React may have encoded
+      // Decode any HTML entities React may have encoded, then escape for a
+      // single-quoted PHP string (backslashes first, then quotes).
       const clean = text
         .replace(/&#x27;|&#39;/gi, "'")
         .replace(/&quot;/g, '"')
         .replace(/&amp;/g, '&')
+        .replace(/\\/g, '\\\\')
         .replace(/'/g, "\\'");
-      return `<?php echo __('${clean}', '${textDomain}'); ?>`;
+      return `<?php echo esc_html__('${clean}', '${textDomain}'); ?>`;
     },
   );
 
