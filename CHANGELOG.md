@@ -4,13 +4,17 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
-## Unreleased: 0.6.5 patch
+## 2026-12-08: 0.6.5 patch
 
 | Package | Version |
 | --- | --- |
-| `@forgewp/compiler` | 0.6.4 → **0.6.5** (unreleased) |
-| `@forgewp/react` | 0.6.2 → **0.6.3** (unreleased) |
-| `@forgewp/ui` | unreleased patch (`fade-reveal` component) |
+| `@forgewp/compiler` | 0.6.4 → **0.6.5** |
+| `@forgewp/react` | 0.6.2 → **0.6.3** |
+| `@forgewp/ui` | 0.4.6 → **0.4.7** |
+| `create-forgewp` | 0.6.4 → **0.6.5** |
+
+New projects install `@forgewp/compiler` `^0.6.5` and `@forgewp/react` `^0.6.3`.
+`@forgewp/compiler` 0.6.5 depends on `@forgewp/ui` 0.4.7 (the new `fade-reveal`).
 
 ### Fixes
 
@@ -19,12 +23,17 @@ All notable changes to the published ForgeWP packages. Versions follow
   strings, trailing commas, and dynamic expressions such as `useWpSiteTitle()`
   are now parsed via the Babel AST in `packages/compiler/lib/seo-schema.js` and
   serialized with `JSON.stringify` instead of printing broken JS literals inside
-  `<script type="application/ld+json">`. Found by ForgeWP Cloud (GAP-012).
-- **Front-page `<WpHead>` overrides `RootLayout` SEO defaults in `head.html`**
-  (`@forgewp/compiler`). `src/app/page.tsx` `<WpHead>` props now merge over
-  `src/app/layout.tsx` defaults when emitting `.forgewp/render/head.html`, so
-  the WordPress front page keeps its own title, description, canonical/OG tags,
-  and structured data. Found by ForgeWP Cloud (GAP-011).
+  `<script type="application/ld+json">`. A `<` in a string value is written as
+  `\u003c`, so a value can't close the script tag. An expression that can't be
+  turned into JSON now fails the export with a message naming it, instead of
+  writing invalid JSON-LD. Found by ForgeWP Cloud (GAP-012).
+- **The front page's `<WpHead>` is used on the front page** (`@forgewp/compiler`).
+  `src/app/page.tsx` `<WpHead>` props merge over the `src/app/layout.tsx`
+  defaults into a new `forgewp-static/front-page-head.html`, which WordPress
+  serves on the front page, so it keeps its own title, description,
+  canonical/OG tags and structured data. `head.html`, the head for every view
+  without its own (posts, 404, search, archives), keeps the layout's defaults
+  only. Found by ForgeWP Cloud (GAP-011).
 - **`fade-reveal` has no undeclared runtime dependency** (`@forgewp/ui`).
   Rewrote `packages/ui/components/fade-reveal/forgewp.tsx` with standard React
   hooks, CSS transitions, `IntersectionObserver`, and `useReducedMotion` from
@@ -46,8 +55,8 @@ All notable changes to the published ForgeWP packages. Versions follow
 - **`useWpI18n().__()` exports PHP `gettext` calls instead of baked English text**
   (`@forgewp/react`, `@forgewp/compiler`). During compile-time static rendering,
   `useWpI18n().__()` now returns `__FORGEWP_I18N_<text>__` tokens that compile
-  to `<?php echo __('...', '<textDomain>'); ?>` wired to WordPress `gettext` and
-  `translations.json` (plus `&#x27;` apostrophe decoding).
+  to `<?php echo esc_html__('...', '<textDomain>'); ?>` wired to WordPress
+  `gettext` and `translations.json` (plus `&#x27;` apostrophe decoding).
   Found by ForgeWP Cloud (GAP-013).
 
 ## 2026-12-05: 0.6.4 patch
