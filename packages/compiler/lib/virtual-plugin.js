@@ -62,6 +62,97 @@ export function forgewpVirtualPlugin(options = {}) {
       this.addWatchFile?.(path.join(projectRoot, 'wp.config.ts'));
     },
     configureServer(server) {
+      if (typeof server?.middlewares?.use === 'function') {
+        server.middlewares.use(async (req, res, next) => {
+        const rawUrl = req.url || '/';
+        let pathname = '/';
+        try {
+          pathname = new URL(rawUrl, 'http://localhost').pathname;
+        } catch {
+          pathname = rawUrl.split('?')[0];
+        }
+
+        if (pathname !== '/wp-json' && !pathname.startsWith('/wp-json/')) {
+          return next();
+        }
+
+        const wpUrl = process.env.FORGEWP_WP_URL?.trim();
+        if (wpUrl) {
+          try {
+            const targetUrl = `${wpUrl.replace(/\/+$/, '')}${rawUrl}`;
+            const method = (req.method || 'GET').toUpperCase();
+            const forwardHeaders = {};
+            for (const key of ['accept', 'authorization', 'content-type', 'cookie', 'x-wp-nonce', 'x-forgewp-cart-token']) {
+              const val = req.headers?.[key];
+              if (val !== undefined) forwardHeaders[key] = Array.isArray(val) ? val.join(', ') : String(val);
+            }
+
+            let bodyBuffer;
+            if (method !== 'GET' && method !== 'HEAD') {
+              const chunks = [];
+              for await (const chunk of req) {
+                chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+              }
+              if (chunks.length > 0) bodyBuffer = Buffer.concat(chunks);
+            }
+
+            const upstream = await fetch(targetUrl, {
+              method,
+              headers: forwardHeaders,
+              body: bodyBuffer,
+            });
+
+            res.statusCode = upstream.status;
+            const contentType = upstream.headers.get('content-type');
+            if (contentType) res.setHeader('Content-Type', contentType);
+            if (typeof upstream.headers.getSetCookie === 'function') {
+              const cookies = upstream.headers.getSetCookie();
+              if (cookies.length > 0) res.setHeader('Set-Cookie', cookies);
+            } else {
+              const cookie = upstream.headers.get('set-cookie');
+              if (cookie) res.setHeader('Set-Cookie', cookie);
+            }
+            const buf = Buffer.from(await upstream.arrayBuffer());
+            res.end(buf);
+          } catch (err) {
+            res.statusCode = 502;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(
+              JSON.stringify({
+                code: 'forgewp_proxy_error',
+                message: err?.message || 'Failed to reach FORGEWP_WP_URL.',
+                data: { status: 502 },
+              }),
+            );
+          }
+          return;
+        }
+
+        const normalizedPath = pathname.replace(/\/+$/, '') || '/';
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        if (normalizedPath === '/wp-json/wp/v2/users/me') {
+          res.statusCode = 401;
+          res.end(
+            JSON.stringify({
+              code: 'rest_not_logged_in',
+              message: 'You are not currently logged in.',
+              data: { status: 401 },
+            }),
+          );
+          return;
+        }
+
+        res.statusCode = 404;
+        res.end(
+          JSON.stringify({
+            code: 'rest_no_route',
+            message: 'No route was found matching the URL and request method.',
+            data: { status: 404 },
+          }),
+        );
+        });
+      }
+
       const formsDir = path.join(projectRoot, 'cms/forms');
       server.watcher.add(formsDir);
       server.watcher.add(path.join(projectRoot, 'cms/mail'));

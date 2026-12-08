@@ -2565,6 +2565,10 @@ export function useWpI18n(options: UseWpI18nOptions = {}) {
 
   const getTranslatedText = useCallback(
     (text: string) => {
+      if (isForgeWpCompileTime()) {
+        return text ? `__FORGEWP_I18N_${text}__` : '';
+      }
+
       const { currentLanguage, translations: dict } = effectiveState;
 
       if (dict) {

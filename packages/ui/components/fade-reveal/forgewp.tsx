@@ -1,8 +1,7 @@
-import React from "react";
-import { motion } from "framer-motion";
-import { useReducedMotion, getStaticMotionStyle } from "@forgewp/react";
+import React, { useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "@forgewp/react";
 
-interface FadeRevealProps {
+export interface FadeRevealProps {
   children: React.ReactNode;
   delay?: number;
   duration?: number;
@@ -18,25 +17,56 @@ export function FadeReveal({
   className = "",
 }: FadeRevealProps) {
   const reduced = useReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(true);
 
-  // Core accessibility & zero-CLS initialization
-  const initial = reduced ? { opacity: 1, y: 0 } : { opacity: 0, y: yOffset };
-  const animate = { opacity: 1, y: 0 };
-  const transition = {
-    duration: reduced ? 0 : duration,
-    delay,
-    ease: [0.16, 1, 0.3, 1], // Premium custom bezier easeOutExpo
+  useEffect(() => {
+    if (reduced) {
+      setVisible(true);
+      return;
+    }
+
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+
+    const rect = node.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.95) {
+      setVisible(true);
+      return;
+    }
+
+    setVisible(false);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setVisible(true);
+            observer.disconnect();
+            break;
+          }
+        }
+      },
+      { threshold: 0.08 },
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [reduced]);
+
+  const style: React.CSSProperties = {
+    opacity: reduced || visible ? 1 : 0,
+    transform: reduced || visible ? "translateY(0)" : `translateY(${yOffset}px)`,
+    transition: reduced
+      ? "none"
+      : `opacity ${duration}s cubic-bezier(0.16, 1, 0.3, 1) ${delay}s, transform ${duration}s cubic-bezier(0.16, 1, 0.3, 1) ${delay}s`,
   };
 
   return (
-    <motion.div
-      initial={initial}
-      animate={animate}
-      transition={transition}
-      style={getStaticMotionStyle(initial)}
-      className={className}
-    >
+    <div ref={ref} style={style} className={className}>
       {children}
-    </motion.div>
+    </div>
   );
 }

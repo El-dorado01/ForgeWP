@@ -4,6 +4,7 @@ import {
   isComponentInteractive,
   getInteractiveExportNames,
   readComponentSource,
+  hasContentOverride,
 } from './is-interactive.js';
 import { getComponentRootClassName } from './root-class-extractor.js';
 import { tryParseSource } from '../blocks/ast-parser.js';
@@ -283,7 +284,9 @@ export function scanForHydrationIslands(themeRoot) {
           (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
         ) {
           try {
-            for (const exportName of getInteractiveExportNames(fullPath)) {
+            for (const exportName of getInteractiveExportNames(fullPath, {
+              ignoreContentOverride: hasContentOverride(fullPath),
+            })) {
               interactiveExports.set(exportName, fullPath);
             }
           } catch {}
@@ -341,7 +344,7 @@ export function scanForHydrationIslands(themeRoot) {
             (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
           ) {
             const fullPath = path.join(pDir, item.name);
-            if (isComponentInteractive(fullPath)) {
+            if (isComponentInteractive(fullPath) || hasContentOverride(fullPath)) {
               const compName = path.basename(
                 item.name,
                 path.extname(item.name),
@@ -492,7 +495,10 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
   }
 
   // Smart Discovery matching — per interactive *export*, not per file.
-  const compDir = path.join(themeRoot, 'src', 'components');
+  const componentDirs2 = [
+    path.join(themeRoot, 'src', 'components'),
+    path.join(themeRoot, 'src', 'app', 'components'),
+  ];
   const interactiveExports = new Map(); // PascalCase export name -> absolute file path
 
   function scanComponentsRecursive(dir) {
@@ -508,7 +514,9 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
           (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
         ) {
           try {
-            for (const exportName of getInteractiveExportNames(fullPath)) {
+            for (const exportName of getInteractiveExportNames(fullPath, {
+              ignoreContentOverride: hasContentOverride(fullPath),
+            })) {
               interactiveExports.set(exportName, fullPath);
             }
           } catch {}
@@ -517,7 +525,9 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
     } catch {}
   }
 
-  scanComponentsRecursive(compDir);
+  for (const componentDir of componentDirs2) {
+    scanComponentsRecursive(componentDir);
+  }
 
   for (const filePath of filesToScan) {
     const relFile = path.relative(themeRoot, filePath).replace(/\\/g, '/');
@@ -570,7 +580,7 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
             (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
           ) {
             const fullPath = path.join(pDir, item.name);
-            if (isComponentInteractive(fullPath)) {
+            if (isComponentInteractive(fullPath) || hasContentOverride(fullPath)) {
               const compName = path.basename(
                 item.name,
                 path.extname(item.name),

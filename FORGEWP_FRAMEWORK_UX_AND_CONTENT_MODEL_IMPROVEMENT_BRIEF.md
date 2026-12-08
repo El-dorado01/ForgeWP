@@ -114,3 +114,8 @@ Phase B foundation shipped 2026-11-23 (Claude): `lib/companion-plugin.js`, `buil
 - [x] Validate update and deactivation paths in WordPress (plugin update while theme active, deactivating the plugin falls back to the embedded backend without data loss), and document when to use `src/server/theme` vs `src/server/plugin`. Owner: Claude. **Done 2026-11-23 (B2, B4):** deactivating the plugin falls back to the embedded backend with settings, theme mods, submissions and menus intact; the version-mismatch notice shows; deleting the plugin keeps all data. Documented in `forgewp-docs` (*The Companion Plugin*, `src/server/{plugin,theme}`).
 
 Motivation: Hospitality 2035 needs EDD order-linked sequential licenses, PDF personalization, private delivery and admin settings to survive theme changes. The project plugin establishes requirements separately from framework implementation. `src/server/plugin/*.php` now ships in the Companion backend; richer plugin sources remain open above.
+
+## Post-beta i18n preview ergonomics (GAP-013)
+
+- [ ] **Design clean local-preview language switching for `useWpI18n()`.** Found by ForgeWP Cloud (`GAP-013`). While `useWpI18n().__()` now emits compile-time `__FORGEWP_I18N_<text>__` tokens for PHP `gettext` export, local Vite preview language switching (e.g. reading a clean query param / preview toggle without requiring `translations` passed inline or changing existing `wp.config.ts` contracts) is deferred until after the 2026-12-31 beta freeze so config shapes stay stable.
+

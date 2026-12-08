@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -15,6 +16,7 @@ vi.mock('node:child_process', () => ({
 }));
 
 import { execSync } from 'node:child_process';
+import ts from 'typescript';
 import { addComponent, SHADCN_VERSION } from '../../lib/add-component.js';
 
 describe('addComponent', () => {
@@ -83,5 +85,44 @@ describe('addComponent', () => {
     const command = String(vi.mocked(execSync).mock.calls[0]?.[0]);
     expect(command).toMatch(new RegExp(`shadcn@${SHADCN_VERSION.replace(/\./g, '\\.')} add button --yes$`));
     expect(command).not.toContain('@latest');
+  });
+
+  it('GAP-010: installs fade-reveal offline without framer-motion and passes TypeScript checking', async () => {
+    await addComponent('fade-reveal', { style: 'shadcn' });
+    const fadeRevealPath = path.join(projectRoot, 'src', 'components', 'ui', 'fade-reveal.tsx');
+    const source = readFileSync(fadeRevealPath, 'utf8');
+    expect(source).not.toMatch(/from\s+['"]framer-motion['"]/);
+
+    const parsed = ts.createSourceFile(fadeRevealPath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const imports = [];
+    parsed.forEachChild((node) => {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        imports.push(node.moduleSpecifier.text);
+      }
+    });
+    expect(imports).not.toContain('framer-motion');
+
+    // Typecheck against packages/react's node_modules (react, @types/react; no framer-motion)
+    const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..', '..');
+    symlinkSync(path.join(repoRoot, 'packages', 'react', 'node_modules'), path.join(projectRoot, 'node_modules'), 'junction');
+    const tsOptions = {
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      strict: true,
+      skipLibCheck: true,
+      noEmit: true,
+      baseUrl: projectRoot,
+      paths: {
+        '@forgewp/react': [path.join(repoRoot, 'packages', 'react', 'src', 'index.ts')],
+      },
+    };
+    const compilerHost = ts.createCompilerHost(tsOptions);
+    const program = ts.createProgram([fadeRevealPath], tsOptions, compilerHost);
+    const diags = ts
+      .getPreEmitDiagnostics(program, program.getSourceFile(fadeRevealPath))
+      .filter((d) => d.file?.fileName === fadeRevealPath.replace(/\\/g, '/'));
+    expect(diags.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
   });
 });

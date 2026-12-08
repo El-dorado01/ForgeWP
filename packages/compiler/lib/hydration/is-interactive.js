@@ -797,12 +797,14 @@ export function isExportInteractive(filePath, exportName) {
  * @param {string} filePath
  * @returns {string[]}
  */
-export function getInteractiveExportNames(filePath) {
+export function getInteractiveExportNames(filePath, { ignoreContentOverride = false } = {}) {
   if (!existsSync(filePath)) return [];
   try {
-    const content = readComponentSource(filePath);
+    const content = ignoreContentOverride
+      ? readFileSync(filePath, 'utf8')
+      : readComponentSource(filePath);
     if (!ts) {
-      return isComponentInteractive(filePath)
+      return (!ignoreContentOverride && isComponentInteractive(filePath))
         ? [path.basename(filePath).replace(/\.(tsx|ts|jsx|js)$/, '')]
         : [];
     }
@@ -840,7 +842,7 @@ export function getInteractiveExportNames(filePath) {
       if (
         !seen.has(defaultName) &&
         isComponentExportName(defaultName) &&
-        isComponentInteractive(filePath)
+        isNodeInteractive(sourceFile)
       ) {
         names.push(defaultName);
       }

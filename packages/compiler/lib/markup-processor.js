@@ -314,7 +314,7 @@ if (function_exists('pll_the_languages')) {
     (match, text) => {
       // Decode any HTML entities React may have encoded
       const clean = text
-        .replace(/&#39;/g, "'")
+        .replace(/&#x27;|&#39;/gi, "'")
         .replace(/&quot;/g, '"')
         .replace(/&amp;/g, '&')
         .replace(/'/g, "\\'");

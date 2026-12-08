@@ -315,6 +315,32 @@ export async function generateTheme({
       hydrationIslands.push(provider.kebab);
     }
   }
+  const renderedMarkupSources = [
+    appHtml,
+    headerHtml,
+    footerHtml,
+    singleHtml,
+    notFoundHtml,
+    archiveHtml,
+    ...(Array.isArray(routes) ? routes.map((r) => r?.rawHtml || r?.html) : []),
+    ...(Array.isArray(hierarchyTemplates)
+      ? hierarchyTemplates.map((t) => t?.rawHtml || t?.html)
+      : []),
+  ];
+  for (const rawSource of renderedMarkupSources) {
+    if (typeof rawSource !== 'string' || !rawSource) continue;
+    const cleanedSource = rawSource.replace(
+      /<div\b[^>]*data-forgewp-hydrate="(navbar|site-header|site-footer)"[^>]*>\s*<\/div>/g,
+      '',
+    );
+    const markerRegex = /data-forgewp-(?:auto-island|hydrate)="([^"]+)"/g;
+    let markerMatch;
+    while ((markerMatch = markerRegex.exec(cleanedSource)) !== null) {
+      if (markerMatch[1] && !hydrationIslands.includes(markerMatch[1])) {
+        hydrationIslands.push(markerMatch[1]);
+      }
+    }
+  }
   const hasHydration = hydrationIslands.length > 0;
 
   // Collect Smart Discovery islands (auto-detected interactive components with no explicit <Hydrate> wrapper)

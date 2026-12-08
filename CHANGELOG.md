@@ -4,6 +4,52 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
+## Unreleased: 0.6.5 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.4 → **0.6.5** (unreleased) |
+| `@forgewp/react` | 0.6.2 → **0.6.3** (unreleased) |
+| `@forgewp/ui` | unreleased patch (`fade-reveal` component) |
+
+### Fixes
+
+- **JSON-LD `schema` objects in `<WpHead schema={{ ... }} />` emit valid JSON**
+  (`@forgewp/compiler`). Object literals with unquoted keys, single-quoted
+  strings, trailing commas, and dynamic expressions such as `useWpSiteTitle()`
+  are now parsed via the Babel AST in `packages/compiler/lib/seo-schema.js` and
+  serialized with `JSON.stringify` instead of printing broken JS literals inside
+  `<script type="application/ld+json">`. Found by ForgeWP Cloud (GAP-012).
+- **Front-page `<WpHead>` overrides `RootLayout` SEO defaults in `head.html`**
+  (`@forgewp/compiler`). `src/app/page.tsx` `<WpHead>` props now merge over
+  `src/app/layout.tsx` defaults when emitting `.forgewp/render/head.html`, so
+  the WordPress front page keeps its own title, description, canonical/OG tags,
+  and structured data. Found by ForgeWP Cloud (GAP-011).
+- **`fade-reveal` has no undeclared runtime dependency** (`@forgewp/ui`).
+  Rewrote `packages/ui/components/fade-reveal/forgewp.tsx` with standard React
+  hooks, CSS transitions, `IntersectionObserver`, and `useReducedMotion` from
+  `@forgewp/react` so `add-component` works without `framer-motion`.
+  Found by ForgeWP Cloud (GAP-010).
+- **Local preview `/wp-json/*` requests return REST JSON instead of `index.html`**
+  (`@forgewp/compiler`). The Vite dev server now intercepts `/wp-json` routes:
+  it proxies to `FORGEWP_WP_URL` (forwarding `X-WP-Nonce` and auth headers) when
+  set, or returns REST-shaped JSON `401` (`rest_not_logged_in`) for
+  `/wp-json/wp/v2/users/me` and `404` (`rest_no_route`) for other routes.
+  Found by ForgeWP Cloud (GAP-009).
+- **Auto-split components and interactive pages hydrate reliably on WordPress**
+  (`@forgewp/compiler`). Fixed Rollup entry discovery and Smart Page/Component
+  Hydration so auto-split files under `src/components/` and interactive pages
+  under `src/app/pages/` keep their original island chunk entries, and export
+  now fails loudly if any emitted `data-forgewp-hydrate` /
+  `data-forgewp-auto-island` marker has no matching chunk in the Vite manifest.
+  Found by ForgeWP Cloud (GAP-014).
+- **`useWpI18n().__()` exports PHP `gettext` calls instead of baked English text**
+  (`@forgewp/react`, `@forgewp/compiler`). During compile-time static rendering,
+  `useWpI18n().__()` now returns `__FORGEWP_I18N_<text>__` tokens that compile
+  to `<?php echo __('...', '<textDomain>'); ?>` wired to WordPress `gettext` and
+  `translations.json` (plus `&#x27;` apostrophe decoding).
+  Found by ForgeWP Cloud (GAP-013).
+
 ## 2026-12-05: 0.6.4 patch
 
 | Package | Version |

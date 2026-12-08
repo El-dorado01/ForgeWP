@@ -23,6 +23,10 @@ import { loadMockData } from './functions/seed-mock-data.js';
 import { loadProductsData } from './functions/seed-products.js';
 import { usesBlockArea } from './hydration/uses-block-area.js';
 import { discoverReactTemplates, resolvePageTemplateIntent, pageTemplateDiagnostic, writePageTemplateCache } from './template-discovery.js';
+import {
+  extractSeoPropsFromSource as extractSeoProps,
+  buildHeadHtml,
+} from './seo-schema.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 register(pathToFileURL(path.join(__dirname, 'asset-loader.js')).href);
@@ -621,198 +625,8 @@ function translateExpressionToPhp(
   return '';
 }
 
-function extractBalancedJsxExpression(src: string, propName: string): string {
-  const marker = `${propName}={`;
-  const index = src.indexOf(marker);
-  if (index === -1) return '';
-  let braces = 1;
-  let start = index + marker.length;
-  let i = start;
-  while (braces > 0 && i < src.length) {
-    if (src[i] === '{') braces++;
-    else if (src[i] === '}') braces--;
-    i++;
-  }
-  return src.slice(start, i - 1).trim();
-}
-
-function compileSchemaObject(schemaExpr: string, fileSrc: string): string {
-  return schemaExpr.replace(
-    /("[\w@]+"|[\w@]+)\s*:\s*([^,\n}]+)/g,
-    (match, key, valStr) => {
-      let val = valStr.trim();
-      if (/^["']([^"']*)["']$/.test(val)) {
-        return `${key}: ${val}`;
-      }
-      if (/^(true|false|[0-9.]+)$/i.test(val)) {
-        return `${key}: ${val}`;
-      }
-      let resolved = val;
-      if (/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(val)) {
-        const declRegex = new RegExp(
-          `(?:const|let|var)\\s+${val}\\s*=\\s*([^;\\n]+)`,
-        );
-        const declMatch = fileSrc.match(declRegex);
-        if (declMatch) {
-          resolved = declMatch[1].trim();
-        }
-      }
-      const phpVal = translateExpressionToPhp(resolved, '');
-      if (phpVal) {
-        return `${key}: "${phpVal}"`;
-      }
-      return `${key}: ${val}`;
-    },
-  );
-}
-
-// ── SEO extraction from source files (React 19 SSR-safe) ─────────────────────
-// react-helmet-async v3 disabled server-side context for React 19 —
-// HelmetProvider is a Fragment at SSR time so helmetContext.helmet is never set.
-// Instead we parse <SEO .../> props directly from the source TSX file.
-
 function extractSeoPropsFromSource(filePath: string): Record<string, string> {
-  if (!filePath || !existsSync(filePath)) return {};
-
-  let src = readFileSync(filePath, 'utf8');
-
-  // Strip JSX block comments so we don't match <SEO /> mentions inside them
-  src = src.replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
-
-  // Find the first <SEO ... /> or <WpHead ... /> (multiline, s flag)
-  const seoMatch = src.match(/<(?:SEO|WpHead)\b([^>]*?)(?:\/>|>)/s);
-  if (!seoMatch) {
-    // If not found, let's look for local imports to follow
-    const importRegex = /import\s+.*?\s+from\s+['"](\.\.?\/[^'"]+)['"]/g;
-    let match;
-    const dir = path.dirname(filePath);
-    while ((match = importRegex.exec(src)) !== null) {
-      const relativePath = match[1];
-      // Try resolving with common extensions
-      for (const ext of ['.tsx', '.ts', '/index.tsx', '/index.ts']) {
-        const resolvedPath = path.resolve(dir, relativePath + ext);
-        if (existsSync(resolvedPath)) {
-          const importedProps = extractSeoPropsFromSource(resolvedPath);
-          if (Object.keys(importedProps).length > 0) {
-            return importedProps; // Return the first matching props we find
-          }
-        }
-      }
-    }
-    return {};
-  }
-
-  const attribsStr = seoMatch[1];
-  const props: Record<string, string> = {};
-
-  // Double-quoted values: prop="value with & and spaces"
-  let m: RegExpExecArray | null;
-  const dqPattern = /(\w+)\s*=\s*"([^"]*)"/g;
-  while ((m = dqPattern.exec(attribsStr)) !== null) props[m[1]] = m[2];
-
-  // Single-quoted values: prop='value'
-  const sqPattern = /(\w+)\s*=\s*'([^']*)'/g;
-  while ((m = sqPattern.exec(attribsStr)) !== null)
-    if (!props[m[1]]) props[m[1]] = m[2];
-
-  // JSX string expressions: prop={"value"} or prop={'value'}
-  const jsxPattern = /(\w+)\s*=\s*\{["']([^"']*)["']\}/g;
-  while ((m = jsxPattern.exec(attribsStr)) !== null)
-    if (!props[m[1]]) props[m[1]] = m[2];
-
-  // JSX brace expressions: prop={expression}
-  const exprPattern = /(\w+)\s*=\s*\{([^}]*)\}/g;
-  while ((m = exprPattern.exec(attribsStr)) !== null) {
-    const propName = m[1];
-    const expression = m[2].trim();
-    if (!props[propName]) {
-      let resolvedExpression = expression;
-
-      // Trace variable name back to declaration if it is a simple identifier
-      if (/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(expression)) {
-        const declRegex = new RegExp(
-          `(?:const|let|var)\\s+${expression}\\s*=\\s*([^;\\n]+)`,
-        );
-        const declMatch = src.match(declRegex);
-        if (declMatch) {
-          resolvedExpression = declMatch[1].trim();
-        }
-      }
-
-      const phpVal = translateExpressionToPhp(resolvedExpression, propName);
-      if (phpVal) {
-        props[propName] = phpVal;
-      }
-    }
-  }
-
-  // Extract and compile inline schema if present
-  if (attribsStr.includes('schema=')) {
-    const rawSchema = extractBalancedJsxExpression(src, 'schema');
-    if (rawSchema) {
-      const compiledSchema = compileSchemaObject(rawSchema, src);
-      if (compiledSchema) {
-        props['schema'] = compiledSchema;
-      }
-    }
-  }
-
-  return props;
-}
-
-function buildHeadHtml(
-  base: Record<string, string>,
-  override: Record<string, string> = {},
-): string {
-  // Merge: per-page overrides win over layout defaults
-  const p = { ...base, ...override };
-
-  const {
-    title,
-    description,
-    keywords,
-    ogTitle,
-    ogDescription,
-    ogImage,
-    ogType = 'website',
-    twitterCard = 'summary_large_image',
-    twitterCreator,
-    canonical,
-  } = p;
-
-  const tags: string[] = [];
-
-  if (title && !title.includes('FORGEWP')) tags.push(`<title>${title}</title>`);
-  if (description)
-    tags.push(`<meta name="description" content="${description}">`);
-  if (keywords) tags.push(`<meta name="keywords" content="${keywords}">`);
-  if (canonical) tags.push(`<link rel="canonical" href="${canonical}">`);
-
-  // Open Graph
-  tags.push(`<meta property="og:type" content="${ogType}">`);
-  const ogTitleVal = ogTitle || title;
-  if (ogTitleVal && !ogTitleVal.includes('FORGEWP')) {
-    tags.push(`<meta property="og:title" content="${ogTitleVal}">`);
-  }
-  const ogDescVal = ogDescription || description;
-  if (ogDescVal)
-    tags.push(`<meta property="og:description" content="${ogDescVal}">`);
-  if (ogImage) tags.push(`<meta property="og:image" content="${ogImage}">`);
-
-  // Twitter
-  tags.push(`<meta name="twitter:card" content="${twitterCard}">`);
-  if (ogTitleVal && !ogTitleVal.includes('FORGEWP')) {
-    tags.push(`<meta name="twitter:title" content="${ogTitleVal}">`);
-  }
-  if (ogDescVal)
-    tags.push(`<meta name="twitter:description" content="${ogDescVal}">`);
-  if (twitterCreator)
-    tags.push(`<meta name="twitter:creator" content="${twitterCreator}">`);
-  if (p.schema) {
-    tags.push(`<script type="application/ld+json">\n${p.schema}\n</script>`);
-  }
-
-  return tags.join('\n');
+  return extractSeoProps(filePath, translateExpressionToPhp);
 }
 
 // ── Render header / footer fragments ─────────────────────────────────────────
@@ -1014,7 +828,8 @@ const cleanAppHtml = appHtml.replace(
 
 // ── Compile Dynamic WordPress Template Hierarchy ──────────────────────────────
 const layoutSeo = extractSeoPropsFromSource(layoutPath);
-let headHtml = buildHeadHtml(layoutSeo);
+const frontPageSeo = extractSeoPropsFromSource(appPagePath);
+let headHtml = buildHeadHtml(layoutSeo, frontPageSeo);
 // Intermediate page HTML for the theme generator, kept in its own folder so
 // .forgewp/ only shows what people use (ZIPs, out/, cache/). Earlier versions
 // wrote these files loose into .forgewp/: remove those leftovers.

@@ -1,0 +1,92 @@
+import {
+  existsSync,
+  readFileSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+  realpathSync,
+} from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { processMarkup } from '../../lib/markup-processor.js';
+
+const require = createRequire(import.meta.url);
+const compilerRoot = fileURLToPath(new URL('../../', import.meta.url));
+const RENDER_SCRIPT = path.resolve(compilerRoot, 'lib/render-theme.mts');
+const REACT_URL = pathToFileURL(path.resolve(compilerRoot, '../react/src/index.ts')).href;
+const PHP_BIN = existsSync('C:\\xampp\\php\\php.exe') ? 'C:\\xampp\\php\\php.exe' : 'php';
+
+const tempDirs = [];
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop(), { recursive: true, force: true });
+  }
+});
+
+describe('GAP-013 useWpI18n() compile-time PHP gettext emission', () => {
+  it('renders useWpI18n().__() calls as PHP gettext calls instead of baked fallback strings', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'forgewp-gap013-'));
+    tempDirs.push(root);
+    symlinkSync(path.join(compilerRoot, 'node_modules'), path.join(root, 'node_modules'), 'junction');
+    mkdirSync(path.join(root, 'src', 'app'), { recursive: true });
+    writeFileSync(path.join(root, 'package.json'), '{"type":"module"}', 'utf8');
+    writeFileSync(
+      path.join(root, 'tsconfig.json'),
+      '{"compilerOptions":{"jsx":"react-jsx","module":"ESNext","moduleResolution":"Bundler"}}',
+      'utf8',
+    );
+    writeFileSync(
+      path.join(root, 'src', 'app', 'layout.tsx'),
+      `export default function RootLayout({ children }: { children: any }) {
+  return <div className="shell">{children}</div>;
+}
+`,
+      'utf8',
+    );
+    writeFileSync(
+      path.join(root, 'src', 'app', 'page.tsx'),
+      `import { useWpI18n } from ${JSON.stringify(REACT_URL)};
+
+export default function HomePage() {
+  const { __ } = useWpI18n();
+  return (
+    <main>
+      <h1>{__('Fresh bread every morning')}</h1>
+      <button aria-label={__("baker's special")}>{__('Order now')}</button>
+    </main>
+  );
+}
+`,
+      'utf8',
+    );
+
+    const viteRequire = createRequire(realpathSync(require.resolve('vite/package.json')));
+    const tsx = viteRequire.resolve('tsx/cli');
+    const res = spawnSync(
+      process.execPath,
+      [tsx, '--tsconfig', path.join(root, 'tsconfig.json'), RENDER_SCRIPT, root],
+      { cwd: root, encoding: 'utf8', timeout: 30000 },
+    );
+    expect(res.status, res.stderr).toBe(0);
+
+    const rawAppHtml = readFileSync(path.join(root, '.forgewp', 'render', 'app.html'), 'utf8');
+    const phpHtml = processMarkup(rawAppHtml, 'i18n-test');
+
+    expect(phpHtml).toContain("<?php echo __('Fresh bread every morning', 'i18n-test'); ?>");
+    expect(phpHtml).toContain("<?php echo __('baker\\'s special', 'i18n-test'); ?>");
+    expect(phpHtml).toContain("<?php echo __('Order now', 'i18n-test'); ?>");
+    expect(phpHtml).not.toContain('<h1>Fresh bread every morning</h1>');
+
+    const checkPhpPath = path.join(root, 'content.php');
+    writeFileSync(checkPhpPath, phpHtml, 'utf8');
+    const lintOut = execFileSync(PHP_BIN, ['-l', checkPhpPath], { encoding: 'utf8' });
+    expect(lintOut).toContain('No syntax errors detected');
+  });
+});
