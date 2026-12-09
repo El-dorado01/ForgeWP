@@ -24,7 +24,9 @@ DC=(sudo env "FORGEWP_E2E_DATA=$FORGEWP_E2E_DATA" docker compose -p forgewp-e2e 
 # Filter compose's container chatter but keep WP-CLI's exit status (grep exits 1
 # when nothing is left, which made `core is-installed` look false and re-ran the
 # installer, resetting permalinks).
-wpcli() { "${DC[@]}" --profile cli run --rm -T cli wp "$@" 2>&1 | { grep -v '^ Container ' || true; }; }
+# WordPress 7.2 with WooCommerce needs more than the CLI image's 128M on the first
+# store command (PHP "Allowed memory size exhausted"), so wp-cli runs with 512M.
+wpcli() { "${DC[@]}" --profile cli run --rm -T cli php -d memory_limit=512M /usr/local/bin/wp "$@" 2>&1 | { grep -v '^ Container ' || true; }; }
 
 ensure_docker() {
   docker info >/dev/null 2>&1 && return
