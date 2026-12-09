@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseSource } from './blocks/ast-parser.js';
 
+/** @typedef {(expression: string, propName: string) => string} TranslateFn Turns a JS expression into PHP, or returns "" when it can't. */
+
 export function extractBalancedJsxExpression(src, propName) {
   const regex = new RegExp(`\\b${propName}\\s*=\\s*\\{`);
   const match = regex.exec(src);
@@ -176,6 +178,12 @@ function serializeAstNode(node, rawSource, fileSrc, localVars, translateFn, dept
   throw new Error(`Cannot serialize <WpHead schema={...}> expression to JSON-LD: ${snippet}`);
 }
 
+/**
+ * @param {string} schemaExpr
+ * @param {string} [fileSrc]
+ * @param {TranslateFn} [translateFn]
+ * @returns {string}
+ */
 export function compileSchemaObject(schemaExpr, fileSrc = '', translateFn = () => '') {
   const trimmed = String(schemaExpr || '').trim();
   if (!trimmed) return '';
@@ -197,6 +205,11 @@ export function compileSchemaObject(schemaExpr, fileSrc = '', translateFn = () =
   return compiled;
 }
 
+/**
+ * @param {string} filePath
+ * @param {TranslateFn} [translateFn]
+ * @returns {Record<string, string>}
+ */
 export function extractSeoPropsFromSource(filePath, translateFn = () => '') {
   if (!filePath || !existsSync(filePath)) return {};
 
