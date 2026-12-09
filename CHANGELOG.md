@@ -4,6 +4,23 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
+## 2026-12-09: 0.6.6 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.5 → **0.6.6** |
+| `create-forgewp` | 0.6.5 → **0.6.6** |
+
+New projects install `@forgewp/compiler` `^0.6.6`. `@forgewp/react` stays at 0.6.3, `@forgewp/ui` at 0.4.7.
+
+### Fixes
+
+- **A translated image `alt` no longer breaks the page on WordPress** (`@forgewp/compiler`).
+  `<WpImage alt={__("…")} />` exported a broken `<img>` tag and a PHP parse error
+  (HTTP 500) since 0.6.5 started exporting `useWpI18n().__()` as translation calls.
+  The alt is now translated inside the image (`__()` for `wp_get_attachment_image`,
+  `esc_html__` in a plain `<img>`). Found by ForgeWP Cloud (GAP-013 follow-up).
+
 ## 2026-12-08: 0.6.5 patch
 
 | Package | Version |
