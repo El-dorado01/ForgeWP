@@ -306,6 +306,105 @@ if (function_exists('pll_the_languages')) {
   );
   processed = processed.replace(/<\/forgewp-language-switcher>/g, '');
 
+  // ── Custom WpImage Primitives ──
+  // Runs before the useWpI18n step below: a translated alt is still a
+  // __FORGEWP_I18N_…__ marker here. Once it is a <?php … ?> tag, the `?>`
+  // would end the <forgewp-image …> match early and cut the image in half.
+  processed = processed.replace(
+    /<forgewp-image\s+([^>]*)\/?>/g,
+    (match, attrsStr) => {
+      const getAttr = (name) => {
+        const regex = new RegExp(
+          `data-${name}=(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+        );
+        const m = attrsStr.match(regex);
+        return m ? m[1] || m[2] || m[3] || '' : '';
+      };
+
+      const id = getAttr('id');
+      const field = getAttr('field');
+      const src = getAttr('src');
+      const size = getAttr('size') || 'full';
+      const className = getAttr('class-name') || getAttr('class');
+      const alt = getAttr('alt');
+      const width = getAttr('width');
+      const height = getAttr('height');
+      const priority = getAttr('priority') === 'true';
+      const loading = getAttr('loading') || (priority ? 'eager' : 'lazy');
+      const decoding = getAttr('decoding') || 'async';
+      const sizes = getAttr('sizes');
+
+      // Build PHP attribute array for wp_get_attachment_image
+      const phpAttrs = [];
+      if (className)
+        phpAttrs.push(`'class' => '${className.replace(/'/g, "\\'")}'`);
+      if (alt) phpAttrs.push(`'alt' => ${i18nPhpExpr(alt, textDomain)}`);
+      if (sizes) phpAttrs.push(`'sizes' => '${sizes.replace(/'/g, "\\'")}'`);
+      if (priority) {
+        phpAttrs.push(`'fetchpriority' => 'high'`);
+        phpAttrs.push(`'loading' => 'eager'`);
+      } else {
+        if (loading) phpAttrs.push(`'loading' => '${loading}'`);
+        if (decoding) phpAttrs.push(`'decoding' => '${decoding}'`);
+      }
+      const phpAttrStr = `array( ${phpAttrs.join(', ')} )`;
+
+      // Build standard HTML attributes for <img> tags
+      const htmlAttrs = [];
+      if (className) htmlAttrs.push(`class="${className}"`);
+      if (alt) htmlAttrs.push(`alt="${alt}"`);
+      if (width) htmlAttrs.push(`width="${width}"`);
+      if (height) htmlAttrs.push(`height="${height}"`);
+      if (priority) {
+        htmlAttrs.push(`fetchpriority="high"`);
+        htmlAttrs.push(`loading="eager"`);
+      } else {
+        if (loading) htmlAttrs.push(`loading="${loading}"`);
+        if (decoding) htmlAttrs.push(`decoding="${decoding}"`);
+      }
+      if (sizes) htmlAttrs.push(`sizes="${sizes}"`);
+      const responsiveAttrs = getResponsiveImageAttributes(
+        src,
+        assetGraph,
+        htmlAttrs,
+      );
+      htmlAttrs.push(...responsiveAttrs);
+      const extraHtmlStr =
+        htmlAttrs.length > 0 ? ' ' + htmlAttrs.join(' ') : '';
+      const isNumericSrc = id || (/^\d+$/.test(src) ? src : null);
+      const isFeaturedImg =
+        field === 'featuredImage' ||
+        field === 'featured_image' ||
+        src === 'featuredImage' ||
+        src === 'featured_image';
+
+      if (isNumericSrc) {
+        return `<?php echo wp_get_attachment_image( ${isNumericSrc}, '${size}', false, ${phpAttrStr} ); ?>`;
+      } else if (isFeaturedImg) {
+        return `<?php echo wp_get_attachment_image( get_post_thumbnail_id( get_the_ID() ), '${size}', false, ${phpAttrStr} ); ?>`;
+      } else if (field) {
+        return `<?php
+  $img_val = get_post_meta( get_the_ID(), '${field}', true );
+  if ( is_numeric( $img_val ) ) {
+      echo wp_get_attachment_image( $img_val, '${size}', false, ${phpAttrStr} );
+  } elseif ( ! empty( $img_val ) ) {
+      echo '<img src="' . esc_url( $img_val ) . '"' . esc_attr( '${extraHtmlStr.replace(/ alt="[^"]*"/, '')}' ) . ${alt ? `' alt="' . esc_attr( ${i18nPhpExpr(alt, textDomain)} ) . '"' . ` : ''}' />';
+  }
+  ?>`;
+      } else if (src) {
+        if (/^https?:\/\//i.test(src) || /^\/\//.test(src)) {
+          return `<img src="${src}"${extraHtmlStr} />`;
+        }
+        // Local theme asset path (the WebP fallback when variants exist)
+        const cleanPath = (responsiveAttrs.length > 0 ? getResponsiveFallbackSrc(src, assetGraph) || src : src).replace(/^(\/|\.\/|@\/)+/, '');
+        return `<img src="<?php echo esc_url( get_theme_file_uri( '${cleanPath}' ) ); ?>"${extraHtmlStr} />`;
+      } else {
+        return `<img src="<?php echo esc_url( get_theme_file_uri( 'assets/image-placeholder.png' ) ); ?>"${extraHtmlStr} />`;
+      }
+    },
+  );
+  processed = processed.replace(/<\/forgewp-image>/g, '');
+
   // ── useWpI18n strings → esc_html__() ──
   // Matches __FORGEWP_I18N_<text>__ and emits <?php echo esc_html__('text', 'textdomain'); ?>
   // The regex allows spaces and most characters inside the token; double-underscore terminates.
@@ -463,101 +562,6 @@ ${phpArgs}
   );
   processed = processed.replace(/<\/forgewp-query-loop-end>/g, '');
 
-  // ── Custom WpImage Primitives ──
-  processed = processed.replace(
-    /<forgewp-image\s+([^>]*)\/?>/g,
-    (match, attrsStr) => {
-      const getAttr = (name) => {
-        const regex = new RegExp(
-          `data-${name}=(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
-        );
-        const m = attrsStr.match(regex);
-        return m ? m[1] || m[2] || m[3] || '' : '';
-      };
-
-      const id = getAttr('id');
-      const field = getAttr('field');
-      const src = getAttr('src');
-      const size = getAttr('size') || 'full';
-      const className = getAttr('class-name') || getAttr('class');
-      const alt = getAttr('alt');
-      const width = getAttr('width');
-      const height = getAttr('height');
-      const priority = getAttr('priority') === 'true';
-      const loading = getAttr('loading') || (priority ? 'eager' : 'lazy');
-      const decoding = getAttr('decoding') || 'async';
-      const sizes = getAttr('sizes');
-
-      // Build PHP attribute array for wp_get_attachment_image
-      const phpAttrs = [];
-      if (className)
-        phpAttrs.push(`'class' => '${className.replace(/'/g, "\\'")}'`);
-      if (alt) phpAttrs.push(`'alt' => '${alt.replace(/'/g, "\\'")}'`);
-      if (sizes) phpAttrs.push(`'sizes' => '${sizes.replace(/'/g, "\\'")}'`);
-      if (priority) {
-        phpAttrs.push(`'fetchpriority' => 'high'`);
-        phpAttrs.push(`'loading' => 'eager'`);
-      } else {
-        if (loading) phpAttrs.push(`'loading' => '${loading}'`);
-        if (decoding) phpAttrs.push(`'decoding' => '${decoding}'`);
-      }
-      const phpAttrStr = `array( ${phpAttrs.join(', ')} )`;
-
-      // Build standard HTML attributes for <img> tags
-      const htmlAttrs = [];
-      if (className) htmlAttrs.push(`class="${className}"`);
-      if (alt) htmlAttrs.push(`alt="${alt}"`);
-      if (width) htmlAttrs.push(`width="${width}"`);
-      if (height) htmlAttrs.push(`height="${height}"`);
-      if (priority) {
-        htmlAttrs.push(`fetchpriority="high"`);
-        htmlAttrs.push(`loading="eager"`);
-      } else {
-        if (loading) htmlAttrs.push(`loading="${loading}"`);
-        if (decoding) htmlAttrs.push(`decoding="${decoding}"`);
-      }
-      if (sizes) htmlAttrs.push(`sizes="${sizes}"`);
-      const responsiveAttrs = getResponsiveImageAttributes(
-        src,
-        assetGraph,
-        htmlAttrs,
-      );
-      htmlAttrs.push(...responsiveAttrs);
-      const extraHtmlStr =
-        htmlAttrs.length > 0 ? ' ' + htmlAttrs.join(' ') : '';
-      const isNumericSrc = id || (/^\d+$/.test(src) ? src : null);
-      const isFeaturedImg =
-        field === 'featuredImage' ||
-        field === 'featured_image' ||
-        src === 'featuredImage' ||
-        src === 'featured_image';
-
-      if (isNumericSrc) {
-        return `<?php echo wp_get_attachment_image( ${isNumericSrc}, '${size}', false, ${phpAttrStr} ); ?>`;
-      } else if (isFeaturedImg) {
-        return `<?php echo wp_get_attachment_image( get_post_thumbnail_id( get_the_ID() ), '${size}', false, ${phpAttrStr} ); ?>`;
-      } else if (field) {
-        return `<?php
-  $img_val = get_post_meta( get_the_ID(), '${field}', true );
-  if ( is_numeric( $img_val ) ) {
-      echo wp_get_attachment_image( $img_val, '${size}', false, ${phpAttrStr} );
-  } elseif ( ! empty( $img_val ) ) {
-      echo '<img src="' . esc_url( $img_val ) . '"' . esc_attr( '${extraHtmlStr}' ) . ' />';
-  }
-  ?>`;
-      } else if (src) {
-        if (/^https?:\/\//i.test(src) || /^\/\//.test(src)) {
-          return `<img src="${src}"${extraHtmlStr} />`;
-        }
-        // Local theme asset path (the WebP fallback when variants exist)
-        const cleanPath = (responsiveAttrs.length > 0 ? getResponsiveFallbackSrc(src, assetGraph) || src : src).replace(/^(\/|\.\/|@\/)+/, '');
-        return `<img src="<?php echo esc_url( get_theme_file_uri( '${cleanPath}' ) ); ?>"${extraHtmlStr} />`;
-      } else {
-        return `<img src="<?php echo esc_url( get_theme_file_uri( 'assets/image-placeholder.png' ) ); ?>"${extraHtmlStr} />`;
-      }
-    },
-  );
-  processed = processed.replace(/<\/forgewp-image>/g, '');
 
   // ── Static Media Assets (video, audio, images, downloads, preload links) ──
   const MEDIA_EXTS =
@@ -967,6 +971,29 @@ ${phpArgs}
   processed = compileServerRenderedFormFields(processed);
 
   return processed;
+}
+
+/**
+ * A PHP expression for text that may hold __FORGEWP_I18N_<text>__ markers:
+ * literal parts as quoted strings, markers as __('<text>', '<textDomain>').
+ * @param {string} value
+ * @param {string} textDomain
+ * @returns {string}
+ */
+function i18nPhpExpr(value, textDomain) {
+  const quote = (t) => `'${t.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  const decode = (t) => t.replace(/&#x27;|&#39;/gi, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const parts = [];
+  let last = 0;
+  const re = /__FORGEWP_I18N_([^_](?:[^_]|_(?!_))*?)__/g;
+  let m;
+  while ((m = re.exec(value)) !== null) {
+    if (m.index > last) parts.push(quote(decode(value.slice(last, m.index))));
+    parts.push(`__(${quote(decode(m[1]))}, '${textDomain}')`);
+    last = re.lastIndex;
+  }
+  if (last < value.length || parts.length === 0) parts.push(quote(decode(value.slice(last))));
+  return parts.join(' . ');
 }
 
 function getTagAttrValue(attrsStr, attrName) {
