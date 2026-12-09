@@ -359,6 +359,41 @@ export default CounterWidget;
         else globalThis.React = prevReact;
       }
 
+      // GAP-015: next/navigation in an island maps to the browser, not to Next's client
+      // runtime (which reads `process` and crashes on WordPress).
+      writeFileSync(
+        path.join(appRoot, 'src', 'components', 'NavIsland.tsx'),
+        `'use client';
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+export default function NavIsland() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const q = useSearchParams().get('q');
+  return <nav data-q={q ?? ''} onClick={() => router.push('/')}>{['/', '/about'].map((href) => (
+    <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}>{href}</Link>
+  ))}</nav>;
+}
+`,
+      );
+      const navBundle = await bundleNextIslands(appRoot, result.outDir, ['nav-island']);
+      const navFile = path.join(result.outDir, navBundle.clientEntries['nav-island']);
+      expect(readFileSync(navFile, 'utf8')).not.toMatch(/\bprocess\b/);
+      const prevWindow = globalThis.window;
+      try {
+        globalThis.React = React;
+        // WordPress serves pages with a trailing slash; Next's pathname has none.
+        globalThis.window = { location: { pathname: '/about/', search: '?q=bread' } };
+        const NavIsland = (await import(pathToFileURL(navFile).href)).default;
+        expect(renderToStaticMarkup(React.createElement(NavIsland))).toBe(
+          '<nav data-q="bread"><a href="/">/</a><a href="/about" aria-current="page">/about</a></nav>',
+        );
+      } finally {
+        delete globalThis.React;
+        if (prevWindow === undefined) delete globalThis.window;
+        else globalThis.window = prevWindow;
+      }
+
       // Reject server-only imports inside client hydration islands.
       writeFileSync(
         path.join(appRoot, 'src', 'components', 'BadIsland.tsx'),

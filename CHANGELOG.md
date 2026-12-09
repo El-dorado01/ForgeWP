@@ -4,6 +4,18 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
+## Unreleased
+
+### Fixes
+
+- **Next.js islands can use `next/navigation`** (`@forgewp/compiler`). A `'use client'`
+  component inside `<Hydrate>` that called `usePathname()`, `useRouter()` or
+  `useSearchParams()` bundled Next's client router, which reads `process`, so on WordPress
+  the island failed to load (`ReferenceError: process is not defined`) and stayed static.
+  Island bundles now map these hooks to `window.location` and `history`, as they already map
+  `next/link` to `<a>`. `usePathname()` drops WordPress's trailing slash (`/about/` →
+  `/about`) to match the path Next rendered. Cloud gap GAP-015.
+
 ## 2026-12-09: 0.6.6 patch
 
 | Package | Version |

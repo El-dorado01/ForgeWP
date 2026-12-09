@@ -489,6 +489,7 @@ export { React, createRoot, hydrateRoot };
 
   // 2. Shared plugin so island bundles reuse window.React (avoiding duplicate React copies),
   //    map `@/` -> `src/`, resolve `.js` -> `.ts`/`.tsx`, map `next/link` -> plain `<a>`,
+  //    map `next/navigation` hooks -> `location`/`history` (GAP-015),
   //    and reject server-only modules inside client islands.
   const islandPlugin = {
     name: 'forgewp-next-island-bridge',
@@ -540,6 +541,40 @@ export default function Link({ href, prefetch, scroll, shallow, replace, passHre
   const resolvedHref = typeof href === 'string' ? href : (href && href.pathname) || '#';
   return R.createElement('a', Object.assign({ href: resolvedHref }, rest));
 }
+`,
+        loader: 'js',
+      }));
+
+      // GAP-015: islands run on WordPress pages, outside Next's router. Map the navigation
+      // hooks to the browser instead of bundling Next's client runtime (which reads
+      // `process` and fails). Paths lose WordPress's trailing slash to match Next's.
+      build.onResolve({ filter: /^next\/navigation$/ }, () => ({
+        path: 'next/navigation',
+        namespace: 'forgewp-next-navigation-shim',
+      }));
+      build.onLoad({ filter: /.*/, namespace: 'forgewp-next-navigation-shim' }, () => ({
+        contents: `const loc = () => (typeof window !== 'undefined' && window.location) || { pathname: '/', search: '' };
+const trim = (p) => (p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p);
+const go = (href, replace) => { if (typeof window !== 'undefined') window.location[replace ? 'replace' : 'assign'](href); };
+export function usePathname() { return trim(loc().pathname); }
+export function useSearchParams() { return new URLSearchParams(loc().search); }
+export function useParams() { return {}; }
+export function useSelectedLayoutSegment() { return null; }
+export function useSelectedLayoutSegments() { return []; }
+export function useRouter() {
+  return {
+    push: (href) => go(href, false),
+    replace: (href) => go(href, true),
+    back: () => window.history.back(),
+    forward: () => window.history.forward(),
+    refresh: () => window.location.reload(),
+    prefetch: () => Promise.resolve(),
+  };
+}
+export function redirect(href) { go(href, true); throw new Error('NEXT_REDIRECT'); }
+export const permanentRedirect = redirect;
+export function notFound() { throw new Error('NEXT_NOT_FOUND'); }
+export const ReadonlyURLSearchParams = URLSearchParams;
 `,
         loader: 'js',
       }));
