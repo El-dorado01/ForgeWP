@@ -1278,7 +1278,7 @@ export const siteOptions = defineWpOptions({
   }),
   social_twitter: optionUrl({
     label: 'Twitter URL',
-    default: 'https://twitter',
+    default: 'https://x.com',
   }),
   social_youtube: optionUrl({
     label: 'YouTube URL',
