@@ -83,7 +83,7 @@ browser approval per package, and the link only shows in a terminal (run under
 
 - `El-dorado01/ForgeWP`: the framework (pnpm workspace, `packages/*`,
   `projects/*` example sites).
-- `El-dorado01/forgewp-docs`: the public documentation.
+- `Voussor/forgewp-docs`: the public documentation.
 - The last session's work branch in both was `claude/pensive-pasteur-tov58c`
   (fully merged into `main`).
 
