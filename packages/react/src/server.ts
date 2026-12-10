@@ -280,6 +280,66 @@ export function isNativeWordPressExport(): boolean {
   );
 }
 
+export interface WpServerI18nOptions {
+  /** Language to translate into. Defaults to `initialData.currentLanguage`, then the dictionary's first language. */
+  lang?: string;
+  /** An i18n payload, e.g. `await wpClient.getI18n()` (same option as the client `useWpI18n`). */
+  initialData?: Partial<I18nResource>;
+  /** A `cms/translations.ts` dictionary (`defineTranslations({ en: {...}, de: {...} })`). */
+  translations?: Record<string, Record<string, string>>;
+}
+
+export interface WpServerI18n {
+  /** Translate a string. During native WordPress export, emits a gettext token instead. */
+  __: (text: string) => string;
+}
+
+/**
+ * Server Component counterpart of the client `useWpI18n()` (GAP-016).
+ *
+ * - Native WordPress export (`FORGEWP_NATIVE_EXPORT=1`): `__('Text')` returns the
+ *   `__FORGEWP_I18N_Text__` token, which the export compiles to
+ *   `<?php echo esc_html__('Text', '<textDomain>'); ?>`, so WordPress shows the
+ *   site's language from `cms/translations.ts`, exactly as on Vite React.
+ * - Everywhere else: translates from `translations` or `initialData`, or returns
+ *   the text unchanged.
+ *
+ * No React hooks, so it is safe in Server Components, layouts and `generateMetadata`.
+ */
+export function getWpI18n(options: WpServerI18nOptions = {}): WpServerI18n {
+  if (isNativeWordPressExport()) {
+    return { __: (text: string) => (text ? `__FORGEWP_I18N_${text}__` : '') };
+  }
+  const dict: Record<string, any> | null =
+    options.translations ?? (options.initialData?.translations as Record<string, any> | undefined) ?? null;
+  const lang =
+    (typeof options.lang === 'string' && options.lang.trim()) ||
+    options.initialData?.currentLanguage ||
+    (dict ? Object.keys(dict)[0] : '') ||
+    '';
+  return {
+    __: (text: string) => {
+      if (dict) {
+        const forLang = lang ? dict[lang] : undefined;
+        if (forLang && typeof forLang === 'object' && typeof forLang[text] === 'string') {
+          return forLang[text];
+        }
+        if (typeof dict[text] === 'string') return dict[text];
+      }
+      return text;
+    },
+  };
+}
+
+/**
+ * Same as {@link getWpI18n}, named like the client hook so a page can
+ * `import { useWpI18n } from '@forgewp/react'` in a Server Component (the
+ * `react-server` export condition resolves here). Not a React hook.
+ */
+export function useWpI18n(options: WpServerI18nOptions = {}): WpServerI18n {
+  return getWpI18n(options);
+}
+
 function stripTags(html: string): string {
   return String(html || '')
     .replace(/<[^>]+>/g, '')
