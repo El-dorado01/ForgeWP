@@ -17,7 +17,7 @@ vi.mock('node:child_process', () => ({
 
 import { execSync } from 'node:child_process';
 import ts from 'typescript';
-import { addComponent, SHADCN_VERSION } from '../../lib/add-component.js';
+import { addComponent, needsUseClient, SHADCN_VERSION } from '../../lib/add-component.js';
 
 describe('addComponent', () => {
   let projectRoot;
@@ -124,5 +124,47 @@ describe('addComponent', () => {
       .getPreEmitDiagnostics(program, program.getSourceFile(fadeRevealPath))
       .filter((d) => d.file?.fileName === fadeRevealPath.replace(/\\/g, '/'));
     expect(diags.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
+  });
+  describe('GAP-017: interactive components on Next.js App Router', () => {
+    const uiFile = (name) => path.join(projectRoot, 'src', 'components', 'ui', `${name}.tsx`);
+
+    it("adds 'use client' to interactive components in a Next.js project", async () => {
+      writeFileSync(path.join(projectRoot, 'next.config.ts'), 'export default {};\n', 'utf8');
+      for (const name of ['fade-reveal', 'premium-gallery', 'navbar']) {
+        await addComponent(name, { style: 'shadcn' });
+        expect(readFileSync(uiFile(name), 'utf8'), name).toMatch(/^'use client';\n/);
+      }
+      for (const name of ['404', 'hero-section', 'pricing-table']) {
+        await addComponent(name, { style: 'shadcn' });
+        expect(readFileSync(uiFile(name), 'utf8'), name).not.toContain('use client');
+      }
+      // shadcn adds the directive itself for its own components when rsc is on.
+      expect(JSON.parse(readFileSync(path.join(projectRoot, 'components.json'), 'utf8')).rsc).toBe(true);
+    });
+
+    it('detects Next.js from package.json too', async () => {
+      writeFileSync(path.join(projectRoot, 'package.json'), JSON.stringify({ dependencies: { next: '16.0.0' } }), 'utf8');
+      await addComponent('fade-reveal', { style: 'shadcn' });
+      expect(readFileSync(uiFile('fade-reveal'), 'utf8')).toMatch(/^'use client';/);
+    });
+
+    it('leaves Vite React projects unchanged', async () => {
+      writeFileSync(path.join(projectRoot, 'package.json'), JSON.stringify({ devDependencies: { vite: '^6.4.2' } }), 'utf8');
+      await addComponent('fade-reveal', { style: 'shadcn' });
+      expect(readFileSync(uiFile('fade-reveal'), 'utf8')).not.toContain('use client');
+      expect(JSON.parse(readFileSync(path.join(projectRoot, 'components.json'), 'utf8')).rsc).toBe(false);
+    });
+
+    it('never adds the directive twice', () => {
+      expect(needsUseClient("'use client';\nconst [a] = useState(0);")).toBe(false);
+      expect(needsUseClient('/* header */\n"use client";\nuseEffect(() => {});')).toBe(false);
+      expect(needsUseClient('export const A = () => <button onClick={() => {}} />;')).toBe(true);
+      expect(needsUseClient('export const A = () => <p>static</p>;')).toBe(false);
+    });
+
+    it('premium-gallery no longer imports framer-motion', async () => {
+      await addComponent('premium-gallery', { style: 'shadcn' });
+      expect(readFileSync(uiFile('premium-gallery'), 'utf8')).not.toMatch(/framer-motion/);
+    });
   });
 });

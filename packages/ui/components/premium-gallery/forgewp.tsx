@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
 import { useReducedMotion } from "@forgewp/react";
 
 export function PremiumGallery() {
@@ -58,16 +57,18 @@ export function PremiumGallery() {
                 0{idx + 1} // Active
               </span>
 
-              {/* Dynamic animated brutalist circle pointer */}
-              <motion.div
-                animate={reduced ? {} : {
-                  scale: isHovered ? 1.25 : 1,
-                  rotate: isHovered ? 90 : 0,
+              {/* Animated brutalist circle pointer (CSS transition, no animation library) */}
+              <div
+                style={{
+                  transform: reduced
+                    ? undefined
+                    : `scale(${isHovered ? 1.25 : 1}) rotate(${isHovered ? 90 : 0}deg)`,
+                  transition: reduced ? "none" : "transform 300ms cubic-bezier(0.16, 1, 0.3, 1)",
                 }}
                 className={`w-8 h-8 rounded-none border-2 border-black ${item.color} flex items-center justify-center font-black text-sm`}
               >
                 +
-              </motion.div>
+              </div>
             </div>
           </div>
         );

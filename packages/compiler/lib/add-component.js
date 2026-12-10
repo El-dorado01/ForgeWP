@@ -138,7 +138,13 @@ export async function addComponent(component, options) {
     if (!existsSync(targetDir)) mkdirSync(targetDir, { recursive: true });
 
     const targetFile = path.join(targetDir, `${component}.tsx`);
-    const content = readFileSync(localRegistry.tsxPath, 'utf8');
+    let content = readFileSync(localRegistry.tsxPath, 'utf8');
+    // Next.js App Router renders pages as Server Components: a component that
+    // uses hooks or event handlers must start with 'use client' or `next build`
+    // fails when a page imports it (GAP-017). Vite React needs no directive.
+    if (isNextProject(projectRoot) && needsUseClient(content)) {
+      content = `'use client';\n\n${content}`;
+    }
     writeFileSync(targetFile, content, 'utf8');
 
     // Install any extra Tailwind plugins declared in the ForgeWP registry.json
@@ -186,10 +192,16 @@ function ensureComponentsJson(projectRoot) {
   const targetPath = path.join(projectRoot, 'components.json');
   if (existsSync(targetPath)) return;
 
+  // `rsc: true` makes shadcn add 'use client' to its interactive components,
+  // which Next.js App Router needs (GAP-017).
+  const config = isNextProject(projectRoot)
+    ? { ...SHADCN_COMPONENTS_JSON, rsc: true }
+    : SHADCN_COMPONENTS_JSON;
+
   try {
     writeFileSync(
       targetPath,
-      JSON.stringify(SHADCN_COMPONENTS_JSON, null, 2),
+      JSON.stringify(config, null, 2),
       'utf8',
     );
     console.log(ui.done(`Created components.json (shadcn configuration)`));
@@ -197,6 +209,32 @@ function ensureComponentsJson(projectRoot) {
     console.log(ui.warn(`Could not create components.json: ${err.message}`));
     console.log(ui.detail(`Run "pnpm dlx shadcn@${SHADCN_VERSION} init" to initialize shadcn manually.`));
   }
+}
+
+const NEXT_CONFIG_FILES = ['next.config.ts', 'next.config.mjs', 'next.config.js', 'next.config.cjs'];
+
+/**
+ * True for a Next.js project: a next.config.* file, or `next` in package.json.
+ */
+export function isNextProject(projectRoot) {
+  if (NEXT_CONFIG_FILES.some((f) => existsSync(path.join(projectRoot, f)))) return true;
+  const pkgPath = path.join(projectRoot, 'package.json');
+  if (!existsSync(pkgPath)) return false;
+  try {
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+    return Boolean(pkg.dependencies?.next || pkg.devDependencies?.next);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True when a component needs the client: it calls a React hook (`useX(`) or
+ * sets an event handler (`onClick=`), and has no 'use client' directive yet.
+ */
+export function needsUseClient(source) {
+  if (/^\s*(?:\/\/[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*['"]use client['"]/.test(source)) return false;
+  return /\buse[A-Z]\w*\s*[(<]/.test(source) || /\bon[A-Z]\w*\s*=\s*\{/.test(source);
 }
 
 /**
