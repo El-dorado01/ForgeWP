@@ -4,6 +4,31 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
+## Unreleased
+
+Not on npm yet. Prepare a release to publish these (`@forgewp/react`, `@forgewp/compiler`,
+`@forgewp/ui`, `create-forgewp`).
+
+### Fixes
+
+- **Translations work on Next.js themes** (`@forgewp/react`). On Next.js App Router,
+  `useWpI18n()` could not be used in a Server Component and client components baked the
+  primary language into the export, so a WordPress site never switched language. New
+  `getWpI18n()` (also importable as `useWpI18n` in Server Components, through the
+  `react-server` export condition) emits the same gettext calls as Vite React during
+  `forgewp export`, and translates from `cms/translations.ts` (`translations` option) or
+  `await wpClient.getI18n()` (`initialData`) in `next dev`. Client components prerendered by
+  the export emit them too. Cloud gap GAP-016.
+- **`forgewp add` works in Next.js pages** (`@forgewp/compiler`, `@forgewp/ui`). Interactive
+  components (`fade-reveal`, `premium-gallery`, `navbar`) are written with `'use client'` in a
+  Next.js project, so a page that imports them builds; new `components.json` files set
+  `rsc: true` so shadcn does the same. Vite React projects are unchanged. `premium-gallery`
+  no longer imports `framer-motion`, which it never declared: its hover animation is a CSS
+  transition. Cloud gap GAP-017.
+- **New sites get a working X (Twitter) link** (`create-forgewp`). The starter's
+  `social_twitter` option defaulted to `https://twitter`, which isn't an address; it is now
+  `https://x.com`. Cloud gap GAP-018.
+
 ## 2026-12-09: 0.6.7 patch
 
 | Package | Version |

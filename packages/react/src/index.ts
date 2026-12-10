@@ -247,6 +247,7 @@ export { WpPostContext } from './context';
 export {
   createWpServerClient,
   isNativeWordPressExport,
+  getWpI18n,
   getWpEditable,
   toNextMetadata,
   WpJsonLd,
@@ -269,6 +270,8 @@ export type {
   WpServerClientOptions,
   WpServerAuthMeOptions,
   WpServerEditablesTarget,
+  WpServerI18nOptions,
+  WpServerI18n,
   NextMetadataLike,
   WpJsonLdProps,
   WpServerPostsQueryOptions,

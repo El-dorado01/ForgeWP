@@ -51,6 +51,18 @@ function isForgeWpCompileTime(): boolean {
 }
 
 /**
+ * True during a translation compile pass: the Vite React render
+ * (`window._forgeWpCompileTime`) or the Next.js native WordPress export, where
+ * client components are prerendered in Node with `FORGEWP_NATIVE_EXPORT=1`
+ * (GAP-016). Only i18n uses the env check; the other hooks keep their behaviour.
+ */
+function isI18nCompilePass(): boolean {
+  if (isForgeWpCompileTime()) return true;
+  const proc = (globalThis as any).process;
+  return typeof window === 'undefined' && proc?.env?.FORGEWP_NATIVE_EXPORT === '1';
+}
+
+/**
  * @forgewp/react — WordPress Data Hooks
  *
  * These hooks read from WpPostContext, which is provided by WpQueryLoop.
@@ -2471,7 +2483,7 @@ function resolveI18nState(
       ? win._forgeWpMockTranslations
       : null);
 
-  if (!explicitLocale && isProductionRuntime() && !isForgeWpCompileTime()) {
+  if (!explicitLocale && isProductionRuntime() && !isI18nCompilePass()) {
     throw new ForgeWpRuntimeError(
       'FORGEWP_LOCALE_UNCONFIGURED',
       'ForgeWP i18n locale is unconfigured in production. ' +
@@ -2565,7 +2577,7 @@ export function useWpI18n(options: UseWpI18nOptions = {}) {
 
   const getTranslatedText = useCallback(
     (text: string) => {
-      if (isForgeWpCompileTime()) {
+      if (isI18nCompilePass()) {
         return text ? `__FORGEWP_I18N_${text}__` : '';
       }
 
