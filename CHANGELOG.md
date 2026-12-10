@@ -4,6 +4,14 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
+Changes merged to `main` go under **Unreleased** until they are published.
+When a release is prepared, that section becomes the release's dated section
+and a new, empty **Unreleased** section starts above it.
+
+## Unreleased
+
+Nothing yet.
+
 ## 2026-12-10: 0.6.8 patch
 
 | Package | Version |

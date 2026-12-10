@@ -1,0 +1,81 @@
+name: Bug report
+description: Something in ForgeWP doesn't work as documented.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. Please don't include passwords, API keys or private site data. For a security problem, use **Report a vulnerability** on the Security tab instead of this form.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps or code that shows the problem. A link to a minimal repository helps most.
+      placeholder: |
+        1. npx create-forgewp my-theme --adapter react
+        2. Add this component: ...
+        3. Run npm run export
+        4. Install the ZIP in WordPress and open ...
+    validations:
+      required: true
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Adapter
+      options:
+        - Vite React
+        - Next.js
+        - HTML
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where does it go wrong?
+      multiple: true
+      options:
+        - Scaffolding (create-forgewp)
+        - Local preview (dev server)
+        - Export (forgewp export)
+        - The exported theme in WordPress (visitor pages)
+        - The WordPress editor (Gutenberg)
+        - Another CLI command (make:*, add, doctor, ...)
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Run `npm ls @forgewp/compiler @forgewp/react` in your theme, and fill in the rest.
+      value: |
+        - @forgewp/compiler:
+        - @forgewp/react:
+        - Other @forgewp packages:
+        - Node.js:
+        - Package manager (npm, pnpm, Yarn, Bun) and version:
+        - Operating system:
+        - WordPress version (if relevant):
+        - PHP version (if relevant):
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error output or logs
+      description: Terminal output, the browser console, or the PHP error log. This is shown as code, so no need for backticks.
+      render: shell
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Plugins in use, hosting, screenshots, or what you've already tried.

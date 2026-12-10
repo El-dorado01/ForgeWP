@@ -76,7 +76,8 @@ Ask Claude: *"prepare a release"*. It will:
   version such as 0.6.0 → 0.6.1 for fixes only);
 - update the versions that `packages/create-forgewp/template*/package.json`
   install, so new projects get the new release;
-- update `pnpm-lock.yaml` and `CHANGELOG.md`;
+- update `pnpm-lock.yaml`, and turn the **Unreleased** section of `CHANGELOG.md`
+  into the new release's dated section;
 - test the packages as a new user would, and merge to `main` once CI is green.
 
 ### 2. Check what would be published (dry run)

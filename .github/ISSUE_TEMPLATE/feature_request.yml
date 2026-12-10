@@ -1,0 +1,49 @@
+name: Feature request
+description: Suggest a feature or a change to how ForgeWP works.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem or the theme you're building, and where ForgeWP gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like ForgeWP to do?
+      description: How you'd expect it to work. A short code example of the API or command you have in mind helps.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What do you do now?
+      description: Any workaround you use, or alternatives you've considered.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Compiler and export
+        - React bindings (@forgewp/react)
+        - Next.js adapter
+        - Vite React adapter
+        - Gutenberg blocks and editable content
+        - CLI (create-forgewp, make:*, add, doctor)
+        - UI components (forgewp add)
+        - Auth
+        - Forms
+        - SEO
+        - WooCommerce
+        - Documentation
+        - Something else
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to help build this.
