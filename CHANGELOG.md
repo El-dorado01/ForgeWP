@@ -4,10 +4,17 @@ All notable changes to the published ForgeWP packages. Versions follow
 [semantic versioning](https://semver.org); before 1.0, a minor version
 (0.5 → 0.6) can contain breaking changes.
 
-## Unreleased
+## 2026-12-10: 0.6.8 patch
 
-Not on npm yet. Prepare a release to publish these (`@forgewp/react`, `@forgewp/compiler`,
-`@forgewp/ui`, `create-forgewp`).
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.7 → **0.6.8** |
+| `@forgewp/react` | 0.6.3 → **0.6.4** |
+| `@forgewp/ui` | 0.4.7 → **0.4.8** |
+| `create-forgewp` | 0.6.7 → **0.6.8** |
+
+New projects install `@forgewp/compiler` `^0.6.8` and `@forgewp/react` `^0.6.4`.
+`@forgewp/compiler` 0.6.8 depends on `@forgewp/ui` 0.4.8 (the new `premium-gallery`).
 
 ### Fixes
 
