@@ -28,6 +28,17 @@ and a new, empty **Unreleased** section starts above it.
   `@radix-ui/react-separator`, and writes real line breaks in the auth email bodies.
 - **The WooCommerce add-on adds `@forgewp/woocommerce`** (`create-forgewp`). Its
   `cms/products.ts` imported the package without listing it in `package.json`.
+- **Vite themes read options, page links and meta from WordPress** (`@forgewp/react`,
+  `@forgewp/compiler`). In a Vite React export, `useWpOption`, `useWpThemeMod`,
+  `useWpThemeUri`, `useWpPageLink` (and `useWpPagePath`), `useWpMeta` and
+  `useWpTaxonomyList` wrote their build-time value into the HTML, so changes made in
+  WordPress didn't show outside hydrated islands. They now become `get_option()`,
+  `get_theme_mod()`, `get_template_directory_uri()`, the resolved page's permalink,
+  `forgewp_get_meta_value()` and `get_the_term_list()`, as on Next.js. When one of these
+  values is passed as a prop to an island, it's now JSON-escaped in the island's props,
+  so quotes, backslashes and the line breaks that rich text adds don't break hydration.
+  A page link with the fallback `/` and no matching page goes to the localized home URL.
+  `<WpMenu>` is unchanged and still writes the `cms/menus.ts` items.
 
 ### CI
 
