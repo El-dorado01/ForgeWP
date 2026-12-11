@@ -700,7 +700,9 @@ ${phpArgs}
       return `<?php
       $__fwp_id = forgewp_resolve_route_page_id('${name}');
       $__fwp_fallback = '${decoded}';
-      if (!$__fwp_id && $__fwp_fallback !== '' && $__fwp_fallback[0] === '/' && strpos($__fwp_fallback, '//') !== 0) {
+      if (!$__fwp_id && $__fwp_fallback === '/') {
+          $__fwp_fallback = function_exists( 'pll_home_url' ) ? pll_home_url( function_exists( 'pll_current_language' ) ? pll_current_language() : '' ) : home_url( '/' );
+      } elseif (!$__fwp_id && $__fwp_fallback !== '' && $__fwp_fallback[0] === '/' && strpos($__fwp_fallback, '//') !== 0) {
           $__fwp_fallback = home_url($__fwp_fallback);
       }
       echo esc_url($__fwp_id ? get_permalink($__fwp_id) : $__fwp_fallback);
@@ -970,7 +972,85 @@ ${phpArgs}
   // ── Server-Render Client-Owned <WpFormFields> from Saved WordPress Definitions ──
   processed = compileServerRenderedFormFields(processed);
 
+  // ── Island props: keep PHP output inside JSON strings valid JSON ──
+  processed = jsonEscapePhpInIslandProps(processed);
+
   return processed;
+}
+
+const ISLAND_PROPS_ATTRS = ['data-forgewp-props="', 'data-forgewp-auto-island-props="'];
+
+/**
+ * An island's props travel as HTML-escaped JSON in an attribute, and the
+ * hydrator reads them with JSON.parse. A hook value that became PHP above
+ * (an option, a meta field, a page link...) can sit inside one of those JSON
+ * strings. Its output is HTML-escaped for page text, not for JSON, so a quote,
+ * a backslash or a newline in the value (wpautop adds newlines to rich text)
+ * would break JSON.parse and the island would hydrate with no props.
+ *
+ * For each PHP span that sits inside a JSON string of such an attribute,
+ * buffer its output and print it again as JSON string content, escaped for
+ * the attribute. The HTML escaping is undone first so the island gets the
+ * same raw value it would read from the hydration data. PHP that is the
+ * whole attribute value (blocks print `esc_attr( json_encode( ... ) )`) is
+ * outside any JSON string and is left alone.
+ *
+ * @param {string} html
+ * @returns {string}
+ */
+export function jsonEscapePhpInIslandProps(html) {
+  if (!html || !html.includes('<?php')) return html;
+  let result = '';
+  let cursor = 0;
+  while (true) {
+    let start = -1;
+    let attr = '';
+    for (const candidate of ISLAND_PROPS_ATTRS) {
+      const idx = html.indexOf(candidate, cursor);
+      if (idx !== -1 && (start === -1 || idx < start)) {
+        start = idx;
+        attr = candidate;
+      }
+    }
+    if (start === -1) {
+      result += html.slice(cursor);
+      return result;
+    }
+    const valueStart = start + attr.length;
+    result += html.slice(cursor, valueStart);
+
+    let i = valueStart;
+    let inString = false;
+    let value = '';
+    while (i < html.length) {
+      if (html.startsWith('<?php', i)) {
+        const close = html.indexOf('?>', i);
+        if (close === -1) {
+          value += html.slice(i);
+          i = html.length;
+          break;
+        }
+        const span = html.slice(i, close + 2);
+        value += inString
+          ? `<?php ob_start(); ?>${span}<?php echo esc_attr( substr( wp_json_encode( wp_specialchars_decode( (string) ob_get_clean(), ENT_QUOTES ) ), 1, -1 ) ); ?>`
+          : span;
+        i = close + 2;
+        continue;
+      }
+      if (html[i] === '"') break; // end of the attribute value
+      if (html.startsWith('&quot;', i)) {
+        // A backslash before the quote means it's escaped inside a JSON string.
+        if (!(inString && html[i - 1] === '\\')) inString = !inString;
+        value += '&quot;';
+        i += 6;
+        continue;
+      }
+      value += html[i];
+      i += 1;
+    }
+    result += value;
+    cursor = i;
+  }
 }
 
 /**

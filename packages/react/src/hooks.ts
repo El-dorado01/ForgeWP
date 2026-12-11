@@ -51,6 +51,16 @@ function isForgeWpCompileTime(): boolean {
 }
 
 /**
+ * Encodes a hook's default value for a compile-time token such as
+ * `__FORGEWP_OPTION_<name>_DEFAULT_<value>__`. Underscores are escaped so the
+ * markup processor can find where the value ends.
+ */
+function encodeCompileTimeDefault(value: unknown): string {
+  const str = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
+  return encodeURIComponent(str).replace(/_/g, '%5F');
+}
+
+/**
  * True during a translation compile pass: the Vite React render
  * (`window._forgeWpCompileTime`) or the Next.js native WordPress export, where
  * client components are prerendered in Node with `FORGEWP_NATIVE_EXPORT=1`
@@ -270,6 +280,9 @@ export interface WpOptionMeta {
 }
 
 export function useWpOption(optionName: string, defaultValue = ''): string {
+  if (isForgeWpCompileTime()) {
+    return `__FORGEWP_OPTION_${optionName}_DEFAULT_${encodeCompileTimeDefault(defaultValue)}__`;
+  }
   const siteSettings = getForgeWpSiteSettings();
   const value = siteSettings?.options?.[optionName];
   if (value !== undefined && value !== null) {
@@ -900,6 +913,9 @@ export function defineWpOptions(schema: WpOptionsSchema): WpOptionsSchema {
 }
 
 export function useWpThemeMod(modName: string, defaultValue = ''): string {
+  if (isForgeWpCompileTime()) {
+    return `__FORGEWP_THEME_MOD_${modName}_DEFAULT_${encodeCompileTimeDefault(defaultValue)}__`;
+  }
   const siteSettings = getForgeWpSiteSettings();
   const value = siteSettings?.themeMods?.[modName];
   if (value !== undefined && value !== null) {
@@ -909,6 +925,7 @@ export function useWpThemeMod(modName: string, defaultValue = ''): string {
 }
 
 export function useWpThemeUri(): string {
+  if (isForgeWpCompileTime()) return '__FORGEWP_THEME_URI__';
   return getNativeThemeUri();
 }
 
@@ -1010,6 +1027,11 @@ export function useWpPageLink(
     };
   }, [name, lang, syncLink !== null]);
 
+  if (isForgeWpCompileTime()) {
+    return fallback
+      ? `__FORGEWP_PAGELINK_${name}_DEFAULT_${encodeURIComponent(fallback)}__`
+      : `__FORGEWP_PAGELINK_${name}__`;
+  }
   return syncLink ?? asyncLink ?? fallback;
 }
 
@@ -1889,6 +1911,22 @@ export function resolveDualHost<T>(prop: T | undefined | null, meta: T): T {
  * `trust_stat1_value`) are still read from post customFields for page host.
  */
 export function useWpMeta<T>(key: string, defaultValue: T): T {
+  if (isForgeWpCompileTime()) {
+    if (Array.isArray(defaultValue)) {
+      return defaultValue.map((item, index) => {
+        if (item && typeof item === 'object') {
+          const tokenItem: Record<string, string> = {};
+          for (const prop in item) {
+            tokenItem[prop] =
+              `__FORGEWP_META_${key}_${index}_${prop}_DEFAULT_${encodeCompileTimeDefault((item as any)[prop])}__`;
+          }
+          return tokenItem;
+        }
+        return `__FORGEWP_META_${key}_${index}_DEFAULT_${encodeCompileTimeDefault(item)}__`;
+      }) as unknown as T;
+    }
+    return `__FORGEWP_META_${key}_DEFAULT_${encodeCompileTimeDefault(defaultValue)}__` as unknown as T;
+  }
   const blockAttrs = useContext(WpBlockContext) as any;
   if (
     blockAttrs &&
@@ -1940,6 +1978,8 @@ export function decodeHtmlEntities(str: string): string {
 export function useWpPagePath(name: string, fallback: string): string {
   const href = useWpPageLink(name, fallback);
   return useMemo(() => {
+    // A compile-time page-link token becomes PHP later, so keep it whole.
+    if (href.startsWith('__FORGEWP_PAGELINK_')) return href;
     try {
       return new URL(
         href,
@@ -2033,6 +2073,7 @@ export interface WpTerm {
 
 export function useWpTaxonomyList(taxonomy: string, defaultValue = ''): string {
   const post = useContext(WpPostContext);
+  if (isForgeWpCompileTime()) return `__FORGEWP_TAXONOMY_LIST_${taxonomy}__`;
   const terms = (post as any)?._terms?.[taxonomy];
   if (Array.isArray(terms) && terms.length > 0) {
     return terms.map((t: any) => t.name).join(', ');
