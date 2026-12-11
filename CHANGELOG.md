@@ -28,6 +28,28 @@ and a new, empty **Unreleased** section starts above it.
   `@radix-ui/react-separator`, and writes real line breaks in the auth email bodies.
 - **The WooCommerce add-on adds `@forgewp/woocommerce`** (`create-forgewp`). Its
   `cms/products.ts` imported the package without listing it in `package.json`.
+
+### CI
+
+- New **Scaffold and export** workflow: on every push to `main` and every pull request it
+  scaffolds fresh projects with `create-forgewp` (React with WooCommerce on Node 22.18 and
+  24, React with Auth, and Next.js), installs them, runs `forgewp export --validate` and
+  checks the theme ZIP.
+
+## 2026-12-11: 0.6.9 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.8 → **0.6.9** |
+| `@forgewp/react` | 0.6.4 → **0.6.5** |
+
+New projects already install `@forgewp/compiler` `^0.6.8` and `@forgewp/react` `^0.6.4`,
+so they get this patch without a new `create-forgewp`. In an existing Vite project, update
+both packages together: the hooks in `@forgewp/react` emit the values that
+`@forgewp/compiler` turns into PHP.
+
+### Fixes
+
 - **Vite themes read options, page links and meta from WordPress** (`@forgewp/react`,
   `@forgewp/compiler`). In a Vite React export, `useWpOption`, `useWpThemeMod`,
   `useWpThemeUri`, `useWpPageLink` (and `useWpPagePath`), `useWpMeta` and
@@ -39,13 +61,6 @@ and a new, empty **Unreleased** section starts above it.
   so quotes, backslashes and the line breaks that rich text adds don't break hydration.
   A page link with the fallback `/` and no matching page goes to the localized home URL.
   `<WpMenu>` is unchanged and still writes the `cms/menus.ts` items.
-
-### CI
-
-- New **Scaffold and export** workflow: on every push to `main` and every pull request it
-  scaffolds fresh projects with `create-forgewp` (React with WooCommerce on Node 22.18 and
-  24, React with Auth, and Next.js), installs them, runs `forgewp export --validate` and
-  checks the theme ZIP.
 
 ## 2026-12-10: 0.6.8 patch
 
