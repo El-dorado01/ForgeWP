@@ -1,0 +1,95 @@
+name: Scaffold and export
+
+# Does what a new user does: scaffolds a fresh project with create-forgewp,
+# installs it and exports it to a WordPress theme ZIP, then checks the ZIP.
+# The project is created at the repo root, inside the pnpm workspace, so
+# create-forgewp links it to the packages in this commit (workspace:*), not to
+# the versions on npm.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scaffold-export:
+    name: ${{ matrix.name }} (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Node versions are the two ranges in package.json engines.
+          - name: React, Blank starter + WooCommerce
+            id: react
+            adapter: react
+            flags: ''
+            node: '22.18.0'
+          - name: React, Blank starter + WooCommerce
+            id: react-node24
+            adapter: react
+            flags: ''
+            node: '24'
+          - name: React, Blank starter + Auth
+            id: react-auth
+            adapter: react
+            flags: '--auth --no-woocommerce'
+            node: '22.18.0'
+          - name: Next.js, Blank starter
+            id: nextjs
+            adapter: nextjs
+            flags: ''
+            node: '22.18.0'
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      PROJECT: ci-fresh-${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: 'pnpm'
+
+      - name: Install the workspace
+        run: pnpm install --frozen-lockfile
+
+      - name: Scaffold a fresh project with create-forgewp
+        run: node packages/create-forgewp/index.js "$PROJECT" --adapter ${{ matrix.adapter }} --yes --no-install ${{ matrix.flags }}
+
+      - name: Install the new project
+        # The lockfile gains the new project, so it can't be frozen here.
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Export the theme
+        run: pnpm --dir "$PROJECT" exec forgewp export --validate
+
+      - name: Check the theme ZIP
+        run: |
+          ZIP="$PROJECT/.forgewp/$PROJECT.zip"
+          test -s "$ZIP" || { echo "::error::No theme ZIP at $ZIP"; exit 1; }
+          unzip -l "$ZIP" > zip-contents.txt
+          for file in style.css functions.php; do
+            grep -Eq "(^| |/)$file\$" zip-contents.txt || { echo "::error::$file is missing from $ZIP"; cat zip-contents.txt; exit 1; }
+          done
+          echo "$ZIP: $(wc -c < "$ZIP") bytes, $(grep -c '' zip-contents.txt) lines in the listing" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the theme ZIP
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: theme-${{ matrix.id }}
+          path: ${{ env.PROJECT }}/.forgewp/*.zip
+          if-no-files-found: ignore
