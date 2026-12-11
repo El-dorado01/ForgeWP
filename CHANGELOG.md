@@ -10,7 +10,31 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
-Nothing yet.
+### Features
+
+- **Named starters and add-ons in `create-forgewp`.** `--help`, the prompts and the
+  README now name the **Blank** starter and say what it contains for each adapter, and
+  describe the **WooCommerce** and **Auth** add-ons for React. New flags: `--starter blank`,
+  `--woocommerce` / `--no-woocommerce` and `--auth`, so add-ons can be picked with `--yes`.
+  The "Created" line names the starter and add-ons.
+
+### Fixes
+
+- **The Auth add-on scaffolds again** (`create-forgewp`). Choosing Auth stopped with
+  `ENOENT … login-form.tsx`, because the scaffold looked for component files that the auth
+  templates no longer have. It now copies the auth form components, their UI primitives
+  and all six pages, registers `/login`, `/signup`, `/verify-email`, `/forgot-password`,
+  `/reset-password` and `/account`, adds `@radix-ui/react-label` and
+  `@radix-ui/react-separator`, and writes real line breaks in the auth email bodies.
+- **The WooCommerce add-on adds `@forgewp/woocommerce`** (`create-forgewp`). Its
+  `cms/products.ts` imported the package without listing it in `package.json`.
+
+### CI
+
+- New **Scaffold and export** workflow: on every push to `main` and every pull request it
+  scaffolds fresh projects with `create-forgewp` (React with WooCommerce on Node 22.18 and
+  24, React with Auth, and Next.js), installs them, runs `forgewp export --validate` and
+  checks the theme ZIP.
 
 ## 2026-12-10: 0.6.8 patch
 

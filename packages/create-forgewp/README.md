@@ -20,6 +20,28 @@ npx create-forgewp my-next-theme --yes --adapter nextjs
 npx create-forgewp --projectName my-new-theme --adapter react
 ```
 
+## 🧱 Starters and add-ons
+
+Every project starts from a **starter**. Today each adapter has one, **Blank**:
+
+| Adapter | What the Blank starter gives you |
+| --- | --- |
+| React (`--adapter react`, default) | A home page, default and blank layouts, an example block, and sample posts, a sample custom post type and menus in `cms/` |
+| Next.js (`--adapter nextjs`) | An App Router home page and 404 page, an example block, sample pages in `cms/`, and a `.env.example` for decoupled mode |
+| HTML (`--adapter html`) | An empty static HTML page to fill in, with sample posts and menus in `cms/` |
+
+The React adapter also takes **add-ons**:
+
+| Add-on | Flag | What it adds |
+| --- | --- | --- |
+| WooCommerce | `--woocommerce` (on by default; `--no-woocommerce` to leave it out) | `@forgewp/woocommerce`: product, cart and checkout hooks and components, with `cms/products.ts` for sample products |
+| Auth | `--auth` | `@forgewp/auth`: login, sign-up, email check, password reset and account pages (`/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`, `/account`), with sample users and roles in `cms/` |
+
+```bash
+# Blank React starter with Auth and without WooCommerce
+npx create-forgewp my-theme --yes --auth --no-woocommerce
+```
+
 ## 🛠️ What's Included?
 
 - **Vite 6** Dev Server with HMR.
@@ -53,9 +75,15 @@ This will make the compiler use the `html` adapter for static HTML-based themes 
 
 ```bash
 Usage:
-  npm init @forgewp [project-directory] [options]
+  npx create-forgewp [project-directory] [options]
 
 Options:
+  --adapter <name>    react, nextjs or html (default: react)
+  --starter <name>    blank (default: blank)
+  --woocommerce       Add WooCommerce (React; on by default with --yes)
+  --no-woocommerce    Leave WooCommerce out
+  --auth              Add Auth (React)
+  --js                JavaScript & JSX instead of TypeScript
   -y, --yes           Use defaults (skip prompts)
   --no-install        Skip dependency install
   -h, --help          Show help

@@ -17,6 +17,13 @@ import {
 } from './lib/utils.js';
 import { addToPnpmWorkspace } from './lib/workspace.js';
 import { COMPONENT_REGISTRY } from './lib/registry.js';
+import {
+  ADD_ONS,
+  ADD_ON_ADAPTERS,
+  DEFAULT_FEATURES,
+  DEFAULT_STARTER,
+  STARTERS,
+} from './lib/starters.js';
 
 const ui = createUi();
 const { c } = ui;
@@ -58,14 +65,34 @@ function printHelp() {
 
   ${c.bold('Options')}
     ${cmd('--adapter <name>')}    react, nextjs or html ${c.dim('(default: react)')}
+    ${cmd('--starter <name>')}    ${Object.keys(STARTERS).join(', ')} ${c.dim(`(default: ${DEFAULT_STARTER})`)}
+    ${cmd('--woocommerce')}       Add WooCommerce ${c.dim('(React; on by default with --yes)')}
+    ${cmd('--no-woocommerce')}    Leave WooCommerce out
+    ${cmd('--auth')}              Add Auth ${c.dim('(React)')}
     ${cmd('--js')}                JavaScript & JSX instead of TypeScript
     ${cmd('--ts')}                TypeScript & TSX ${c.dim('(default)')}
     ${cmd('-y, --yes')}           Accept defaults, no questions
     ${cmd('--no-install')}        Skip installing dependencies
     ${cmd('-h, --help')}          Show this help
 
+  ${c.bold('Starters')}
+${Object.values(STARTERS)
+  .map(
+    (starter) =>
+      `    ${c.bold(starter.label)}\n${Object.entries(starter.describe)
+        .map(([adapter, text]) => `      ${c.dim(`${ADAPTERS[adapter].label}:`)} ${text}`)
+        .join('\n')}`,
+  )
+  .join('\n')}
+
+  ${c.bold('Add-ons')} ${c.dim('(React adapter)')}
+${Object.values(ADD_ONS)
+  .map((addOn) => `    ${c.bold(addOn.label)} ${c.dim(`(${addOn.flag}, ${addOn.package})`)}  ${addOn.hint}`)
+  .join('\n')}
+
   ${c.bold('Examples')}
     ${cmd('npx create-forgewp my-theme')}
+    ${cmd('npx create-forgewp my-theme --yes --auth --no-woocommerce')}
     ${cmd('npx create-forgewp my-site --adapter nextjs')}
     ${cmd('npx create-forgewp my-theme --js --yes')}
 
@@ -83,6 +110,9 @@ function parseArgs(argv) {
     yes: false,
     noInstall: false,
     help: false,
+    starter: DEFAULT_STARTER,
+    // Add-on choices made with flags: { ecommerce: true | false, auth: true }
+    addOns: {},
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -98,6 +128,23 @@ function parseArgs(argv) {
     }
     if (arg === '--no-install') {
       args.noInstall = true;
+      continue;
+    }
+    if (arg === '--woocommerce' || arg === '--no-woocommerce') {
+      args.addOns.ecommerce = arg === '--woocommerce';
+      continue;
+    }
+    if (arg === '--auth' || arg === '--no-auth') {
+      args.addOns.auth = arg === '--auth';
+      continue;
+    }
+    if (arg === '--starter') {
+      args.starter = argv[i + 1];
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith('--starter=')) {
+      args.starter = arg.split('=')[1];
       continue;
     }
     if (arg === '--js' || arg === '--javascript') {
@@ -150,11 +197,30 @@ function parseArgs(argv) {
   if (!Object.hasOwn(ADAPTERS, args.adapter)) {
     fail(`Unsupported adapter: ${args.adapter}`, `Use one of: ${Object.keys(ADAPTERS).join(', ')}.`);
   }
+  if (!Object.hasOwn(STARTERS, args.starter ?? '')) {
+    fail(`Unknown starter: ${args.starter}`, `Use one of: ${Object.keys(STARTERS).join(', ')}.`);
+  }
+  if (Object.keys(args.addOns).length > 0 && !ADD_ON_ADAPTERS.has(args.adapter)) {
+    fail(
+      `Add-ons are only available for the React adapter, not ${ADAPTERS[args.adapter].label}.`,
+      'Remove --woocommerce / --auth, or use --adapter react.',
+    );
+  }
   if (args.style && args.style !== 'shadcn') {
     fail(`Style preset '${args.style}' is coming soon.`, "Only the 'shadcn' style is available for now.");
   }
 
   return args;
+}
+
+/** Default add-ons with any --woocommerce / --no-woocommerce / --auth flags applied. */
+function resolveFeatures(addOns) {
+  const features = new Set(DEFAULT_FEATURES);
+  for (const [id, on] of Object.entries(addOns)) {
+    if (on) features.add(id);
+    else features.delete(id);
+  }
+  return Object.values(ADD_ONS).map((addOn) => addOn.id).filter((id) => features.has(id));
 }
 
 function describeFor(adapter) {
@@ -211,17 +277,20 @@ async function gatherConfig(cli, defaults) {
         ],
       }),
     );
-    features = guard(
-      await p.multiselect({
-        message: 'Optional features',
-        required: false,
-        initialValues: ['ecommerce'],
-        options: [
-          { value: 'ecommerce', label: 'WooCommerce', hint: 'e-commerce blocks and hooks' },
-          { value: 'auth', label: 'Auth sandbox', hint: 'login, sign-up and account pages' },
-        ],
-      }),
-    );
+    features = Object.keys(cli.addOns).length > 0
+      ? defaults.features
+      : guard(
+          await p.multiselect({
+            message: `Add-ons for the ${STARTERS[cli.starter].label} starter`,
+            required: false,
+            initialValues: DEFAULT_FEATURES,
+            options: Object.values(ADD_ONS).map((addOn) => ({
+              value: addOn.id,
+              label: addOn.label,
+              hint: addOn.hint,
+            })),
+          }),
+        );
   }
 
   let install = false;
@@ -394,7 +463,7 @@ async function main() {
     adapter,
     language: adapter === 'html' ? 'ts' : cli.language || 'ts',
     style: cli.style || 'shadcn',
-    features: adapter === 'react' ? ['ecommerce'] : [],
+    features: ADD_ON_ADAPTERS.has(adapter) ? resolveFeatures(cli.addOns) : [],
     version: '0.1.0',
     install: !cli.noInstall,
     packageManager: detectPackageManager(),
@@ -402,6 +471,10 @@ async function main() {
 
   const config = await gatherConfig(cli, defaults);
   const languageLabel = config.adapter === 'html' ? '' : config.language === 'js' ? ' · JavaScript' : ' · TypeScript';
+  const addOnLabels = Object.values(ADD_ONS)
+    .filter((addOn) => (config.features || []).includes(addOn.id))
+    .map((addOn) => addOn.label);
+  const starterLabel = ` · ${[`${STARTERS[cli.starter].label} starter`, ...addOnLabels].join(' + ')}`;
 
   // 1. Scaffold
   const scaffoldStart = Date.now();
@@ -411,7 +484,7 @@ async function main() {
   if (config.language === 'js') convertProjectToJs(targetDir, config.adapter);
   if (config.packageManager === 'pnpm') addToPnpmWorkspace(targetDir);
   scaffold.stop(
-    `Created ${c.bold(displayDir)}  ${c.dim(`${ADAPTERS[config.adapter].label}${languageLabel} · ${formatDuration(Date.now() - scaffoldStart)}`)}`,
+    `Created ${c.bold(displayDir)}  ${c.dim(`${ADAPTERS[config.adapter].label}${languageLabel}${starterLabel} · ${formatDuration(Date.now() - scaffoldStart)}`)}`,
   );
 
   // 2. Install

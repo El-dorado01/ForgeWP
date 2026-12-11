@@ -1,5 +1,24 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
+
+/** Packages the auth add-on's UI primitives import (see resources/auth/ui). */
+const AUTH_UI_DEPENDENCIES = {
+  '@radix-ui/react-label': '^2.1.10',
+  '@radix-ui/react-separator': '^1.1.10',
+  '@radix-ui/react-slot': '^1.2.4',
+  'class-variance-authority': '^0.7.1',
+};
+
+/** Auth pages and the routes they get, matching the forgewp-auth reference project. */
+const AUTH_PAGES = [
+  { file: 'LoginPage.tsx', name: 'LoginPage', route: '/login' },
+  { file: 'SignUpPage.tsx', name: 'SignUpPage', route: '/signup' },
+  { file: 'VerifyEmailPage.tsx', name: 'VerifyEmailPage', route: '/verify-email' },
+  { file: 'ForgotPasswordPage.tsx', name: 'ForgotPasswordPage', route: '/forgot-password' },
+  { file: 'ResetPasswordPage.tsx', name: 'ResetPasswordPage', route: '/reset-password' },
+  // The login, email-check and reset forms send a signed-in user to /account.
+  { file: 'DashboardPage.tsx', name: 'DashboardPage', route: '/account' },
+];
 
 function readJson(filePath) {
   return JSON.parse(readFileSync(filePath, 'utf8'));
@@ -43,6 +62,10 @@ export function applyProjectConfig(targetDir, config) {
     if (pkg.dependencies && pkg.dependencies['@forgewp/woocommerce']) {
       delete pkg.dependencies['@forgewp/woocommerce'];
     }
+  } else {
+    // cms/products.ts (written below) imports defineProducts from this package.
+    if (!pkg.dependencies) pkg.dependencies = {};
+    if (!pkg.dependencies['@forgewp/woocommerce']) pkg.dependencies['@forgewp/woocommerce'] = '^0.2.1';
   }
 
   // If we are inside the ForgeWP monorepo, use workspace:* for the compiler and react dependencies
@@ -61,8 +84,18 @@ export function applyProjectConfig(targetDir, config) {
   if (hasAuth) {
     if (!pkg.dependencies) pkg.dependencies = {};
     pkg.dependencies['@forgewp/auth'] = isWorkspace ? 'workspace:*' : '^0.1.2';
+    // The auth pages' form primitives (src/components/ui/label.tsx, separator.tsx)
+    // import these; versions match projects/forgewp-auth.
+    for (const [name, version] of Object.entries(AUTH_UI_DEPENDENCIES)) {
+      if (!pkg.dependencies[name]) pkg.dependencies[name] = version;
+    }
   }
 
+  if (pkg.dependencies) {
+    pkg.dependencies = Object.fromEntries(
+      Object.entries(pkg.dependencies).sort(([a], [b]) => a.localeCompare(b)),
+    );
+  }
   writeJson(pkgPath, pkg);
 
   const wpConfigPath = path.join(targetDir, 'wp.config.ts');
@@ -105,16 +138,17 @@ export function applyProjectConfig(targetDir, config) {
     features: {
       registration: true,
       emailVerification: true,
+      blockLoginUntilVerified: true,
       autoLoginAfterSignup: false,
     },
     emails: {
       verification: {
         subject: 'Verify your ForgeWP Account',
-        body: 'Welcome to ForgeWP! Click this link to verify your email address:\\\\n\\\\n{verification_url}',
+        body: 'Welcome to ForgeWP! Click this link to verify your email address:\\n\\n{verification_url}',
       },
       passwordReset: {
         subject: 'Password Reset Request',
-        body: 'Click the link below to reset your password:\\\\n\\\\n{reset_url}',
+        body: 'Click the link below to reset your password:\\n\\n{reset_url}',
       },
     },
   },`;
@@ -206,55 +240,58 @@ export function applyProjectConfig(targetDir, config) {
     if (existsSync(sessionsPath)) rmSync(sessionsPath, { force: true });
   }
 
-  // Handle copying of pages and components from resources/auth if auth feature is active
+  // Copy the auth UI primitives, form components and pages from resources/auth
+  // (a copy of packages/compiler/templates/auth, the same files
+  // `forgewp make:sandbox auth` uses) and register their routes.
   if (hasAuth) {
     const resourcesAuthDir = path.join(targetDir, 'resources', 'auth');
-    if (existsSync(resourcesAuthDir)) {
-      const copyIfNotExist = (src, dest) => {
-        if (existsSync(dest)) return;
-        const dir = path.dirname(dest);
-        if (!existsSync(dir)) {
-          mkdirSync(dir, { recursive: true });
-        }
-        writeFileSync(dest, readFileSync(src, 'utf8'), 'utf8');
-      };
-
-      // 1. Copy Components
-      const componentsSrcDir = path.join(resourcesAuthDir, 'components');
-      const componentsDestDir = path.join(targetDir, 'src', 'components');
-      if (existsSync(componentsSrcDir)) {
-        copyIfNotExist(path.join(componentsSrcDir, 'login-form.tsx'), path.join(componentsDestDir, 'login-form.tsx'));
-        copyIfNotExist(path.join(componentsSrcDir, 'signup-form.tsx'), path.join(componentsDestDir, 'signup-form.tsx'));
+    if (!existsSync(resourcesAuthDir)) {
+      throw new Error(
+        'Missing resources/auth in the scaffold, so the Auth add-on cannot be added.\n' +
+          'The CLI template may be out of date — run pnpm sync:template in the ForgeWP repo.',
+      );
+    }
+    const copyDir = (srcDir, destDir) => {
+      if (!existsSync(srcDir)) return;
+      mkdirSync(destDir, { recursive: true });
+      for (const entry of readdirSync(srcDir)) {
+        const dest = path.join(destDir, entry);
+        if (!existsSync(dest)) writeFileSync(dest, readFileSync(path.join(srcDir, entry), 'utf8'), 'utf8');
       }
+    };
+    copyDir(path.join(resourcesAuthDir, 'ui'), path.join(targetDir, 'src', 'components', 'ui'));
+    copyDir(path.join(resourcesAuthDir, 'components'), path.join(targetDir, 'src', 'components'));
 
-      // 2. Copy Pages
-      const pagesSrcDir = path.join(resourcesAuthDir, 'pages');
-      const pagesDestDir = path.join(targetDir, 'src', 'app', 'pages');
-      if (existsSync(pagesSrcDir)) {
-        const pages = ['LoginPage.tsx', 'SignUpPage.tsx', 'VerifyEmailPage.tsx', 'ForgotPasswordPage.tsx', 'ResetPasswordPage.tsx'];
-        for (const page of pages) {
-          copyIfNotExist(path.join(pagesSrcDir, page), path.join(pagesDestDir, page));
+    const pagesSrcDir = path.join(resourcesAuthDir, 'pages');
+    const pagesDestDir = path.join(targetDir, 'src', 'app', 'pages');
+    mkdirSync(pagesDestDir, { recursive: true });
+    for (const page of AUTH_PAGES) {
+      const dest = path.join(pagesDestDir, page.file);
+      if (!existsSync(dest)) writeFileSync(dest, readFileSync(path.join(pagesSrcDir, page.file), 'utf8'), 'utf8');
+    }
+
+    const routesPath = path.join(targetDir, 'src', 'app', 'routes.tsx');
+    if (existsSync(routesPath)) {
+      let routesContent = readFileSync(routesPath, 'utf8');
+      if (!routesContent.includes('/forgot-password')) {
+        const importBlock = AUTH_PAGES.map(
+          (page) => `import * as ${page.name} from "./pages/${page.file.replace(/\.tsx$/, '')}";\n`,
+        ).join('');
+        const routesBlock = AUTH_PAGES.map(
+          (page) => `      <Route path="${page.route}" component={withLayout(${page.name})} />\n`,
+        ).join('');
+        // Imports go after the template's own imports, so the file still starts with them.
+        routesContent = routesContent.replace(
+          /(import \* as HomePage from "\.\/page";\n)/,
+          `$1${importBlock}`,
+        );
+        if (!routesContent.includes(importBlock)) routesContent = importBlock + routesContent;
+        if (/<Route path="\/" component=\{.*?\} \/>/.test(routesContent)) {
+          routesContent = routesContent.replace(/<Route path="\/" component=\{.*?\} \/>/, (match) => `${match}\n${routesBlock}`);
+        } else {
+          routesContent = routesContent.replace(/<Switch>/i, `<Switch>\n${routesBlock}`);
         }
-      }
-
-      // 3. Update src/app/routes.tsx to register auth routes
-      const routesPath = path.join(targetDir, 'src', 'app', 'routes.tsx');
-      if (existsSync(routesPath)) {
-        let routesContent = readFileSync(routesPath, 'utf8');
-        if (!routesContent.includes('/forgot-password')) {
-          const importBlock = `import * as LoginPage from "./pages/LoginPage";\nimport * as SignUpPage from "./pages/SignUpPage";\nimport * as VerifyEmailPage from "./pages/VerifyEmailPage";\nimport * as ForgotPasswordPage from "./pages/ForgotPasswordPage";\nimport * as ResetPasswordPage from "./pages/ResetPasswordPage";\n`;
-          routesContent = importBlock + routesContent;
-
-          const routesBlock = `      <Route path="/login" component={withLayout(LoginPage)} />\n      <Route path="/signup" component={withLayout(SignUpPage)} />\n      <Route path="/verify-email" component={withLayout(VerifyEmailPage)} />\n      <Route path="/forgot-password" component={withLayout(ForgotPasswordPage)} />\n      <Route path="/reset-password" component={withLayout(ResetPasswordPage)} />\n`;
-          if (routesContent.includes('<Route path="/query-sandbox"')) {
-            routesContent = routesContent.replace('<Route path="/query-sandbox"', routesBlock + '      <Route path="/query-sandbox"');
-          } else if (routesContent.includes('<Route path="/" component={withLayout(HomePage)} />') || routesContent.includes('<Route path="/" component={HomePage} />')) {
-            routesContent = routesContent.replace(/<Route path="\/" component=\{.*?\} \/>/, (match) => `${match}\n${routesBlock}`);
-          } else {
-            routesContent = routesContent.replace(/<Switch>/i, `<Switch>\n${routesBlock}`);
-          }
-          writeFileSync(routesPath, routesContent, 'utf8');
-        }
+        writeFileSync(routesPath, routesContent, 'utf8');
       }
     }
   }
