@@ -10,6 +10,15 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-15: create-forgewp 0.6.9 patch
+
+| Package | Version |
+| --- | --- |
+| `create-forgewp` | 0.6.8 → **0.6.9** |
+
+New projects now install `@forgewp/compiler` `^0.6.9`, `@forgewp/react` `^0.6.5` and
+`@forgewp/plugin-seo` `^0.4.5`, the versions already on npm. No other package changes.
+
 ### Features
 
 - **Named starters and add-ons in `create-forgewp`.** `--help`, the prompts and the
@@ -20,6 +29,13 @@ and a new, empty **Unreleased** section starts above it.
 
 ### Fixes
 
+- **New projects install on pnpm 11 and 12** (`create-forgewp`). pnpm 11+ blocks dependency
+  install scripts unless they are approved, so `pnpm dlx create-forgewp` stopped with
+  `ERR_PNPM_IGNORED_BUILDS` for esbuild (used by Vite and the compiler) and left the project
+  without dependencies. When pnpm is the package manager, the scaffold now writes a
+  `pnpm-workspace.yaml` that approves esbuild under `allowBuilds` (pnpm 11+) and
+  `onlyBuiltDependencies` (pnpm 10). It writes nothing on pnpm 9, which runs install scripts
+  anyway, or when the project is created inside an existing pnpm workspace.
 - **The Auth add-on scaffolds again** (`create-forgewp`). Choosing Auth stopped with
   `ENOENT … login-form.tsx`, because the scaffold looked for component files that the auth
   templates no longer have. It now copies the auth form components, their UI primitives

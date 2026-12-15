@@ -16,6 +16,7 @@ import {
   titleCaseFromSlug,
 } from './lib/utils.js';
 import { addToPnpmWorkspace } from './lib/workspace.js';
+import { writePnpmBuildApprovals } from './lib/pnpm-builds.js';
 import { COMPONENT_REGISTRY } from './lib/registry.js';
 import {
   ADD_ONS,
@@ -482,7 +483,10 @@ async function main() {
   copyTemplate(targetDir, config.adapter);
   applyProjectConfig(targetDir, config);
   if (config.language === 'js') convertProjectToJs(targetDir, config.adapter);
-  if (config.packageManager === 'pnpm') addToPnpmWorkspace(targetDir);
+  if (config.packageManager === 'pnpm') {
+    addToPnpmWorkspace(targetDir);
+    writePnpmBuildApprovals(targetDir);
+  }
   scaffold.stop(
     `Created ${c.bold(displayDir)}  ${c.dim(`${ADAPTERS[config.adapter].label}${languageLabel}${starterLabel} · ${formatDuration(Date.now() - scaffoldStart)}`)}`,
   );
