@@ -10,6 +10,15 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-15: create-forgewp 0.6.9 patch
+
+| Package | Version |
+| --- | --- |
+| `create-forgewp` | 0.6.8 → **0.6.9** |
+
+New projects now install `@forgewp/compiler` `^0.6.9`, `@forgewp/react` `^0.6.5` and
+`@forgewp/plugin-seo` `^0.4.5`, the versions already on npm. No other package changes.
+
 ### Features
 
 - **Named starters and add-ons in `create-forgewp`.** `--help`, the prompts and the
