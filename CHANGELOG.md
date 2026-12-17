@@ -10,6 +10,12 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Fixes
+
+- **`forgewp export` install hint matches WordPress.** The last line now reads
+  "Appearance → Themes → Add Theme → Upload Theme". WordPress renamed the button from
+  "Add New Theme" to "Add Theme" in 6.8; the old hint said "Add New".
+
 ## 2026-12-15: create-forgewp 0.6.9 patch
 
 | Package | Version |
