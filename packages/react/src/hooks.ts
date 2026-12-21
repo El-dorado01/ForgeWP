@@ -95,6 +95,18 @@ export function useWpTitle(): string {
   return post?.title ?? 'Sample WordPress Post Title';
 }
 
+/**
+ * The heading of the archive being viewed: "Category: Engineering", "Tag: React",
+ * an author or date archive, or a post type archive's name. Exports as
+ * WordPress's `the_archive_title()`. Use it outside `<WpQueryLoop>` in
+ * `archive.tsx`, `archive-<type>.tsx` and `taxonomy*.tsx`; there `useWpTitle()`
+ * would print the first post's title. `fallback` is what local dev shows.
+ */
+export function useWpArchiveTitle(fallback = 'Category: Engineering'): string {
+  if (isForgeWpCompileTime()) return '__FORGEWP_THE_ARCHIVE_TITLE__';
+  return fallback;
+}
+
 export function useWpContent(): string {
   if (isForgeWpCompileTime()) return '__FORGEWP_THE_CONTENT__';
   const post = useContext(WpPostContext);
