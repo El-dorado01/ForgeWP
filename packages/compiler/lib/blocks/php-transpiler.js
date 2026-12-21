@@ -3483,7 +3483,7 @@ export function generatePhpMarkupFromJsx(jsxCode, blockSettings, context) {
     freeFunctions: (context && context.freeFunctions) || new Set(),
     themeRoot: context && context.themeRoot,
     importMap: (blockSettings && blockSettings.importMap) || {},
-    textDomain: (context && context.textDomain) || 'hotelchecker24',
+    textDomain: (context && context.textDomain) || 'forgewp',
     queryState: { nextId: 0 },
   };
 

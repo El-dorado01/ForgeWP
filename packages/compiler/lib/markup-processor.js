@@ -20,8 +20,14 @@ export function processMarkup(
   textDomain = 'theme',
   richTextKeys = null,
   assetGraph = null,
+  options = {},
 ) {
   if (!html) return '';
+  // Archive/taxonomy templates: the first unfiltered <WpQueryLoop> (no explicit
+  // useMainQuery) loops over WordPress's main query, so /category/x/ lists
+  // only x's posts and WordPress paginates it. See mainQueryTemplate below.
+  const mainQueryTemplate = options && options.mainQueryTemplate === true;
+  let mainQueryLoopUsed = false;
   // Fix nav links — # → <?php echo esc_url( home_url( '/' ) ); ?>
   // We use a placeholder and replace it in the PHP file generation if needed,
   // but for now we'll do it via string replacement in the template files.
@@ -482,6 +488,29 @@ if (function_exists('pll_the_languages')) {
         getAttr('taxTaxonomy') || getAttr('taxtaxonomy') || '';
       const taxTerms = getAttr('taxTerms') || getAttr('taxterms') || '';
       const postIn = getAttr('postIn') || getAttr('postin') || '';
+      const mainQueryAttr = (getAttr('mainquery') || '').toLowerCase();
+
+      const hasFilters =
+        categoryName !== '' ||
+        postId !== '' ||
+        metaKey !== '' ||
+        taxTaxonomy !== '' ||
+        postIn !== '';
+      const useMainQuery =
+        mainQueryAttr === 'true' ||
+        (mainQueryAttr === '' &&
+          mainQueryTemplate &&
+          !mainQueryLoopUsed &&
+          !hasFilters);
+      if (useMainQuery) {
+        mainQueryLoopUsed = true;
+        // WordPress already ran the right query for this request (category,
+        // tag, author, date, search, post type archive). postsPerPage is the
+        // Settings > Reading "Blog pages show at most" value here.
+        return `<?php
+  if (have_posts()) : while (have_posts()) : the_post();
+  ?>`;
+      }
 
       if (postIn !== '') {
         return `<?php

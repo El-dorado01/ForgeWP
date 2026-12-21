@@ -564,7 +564,7 @@ function translateExpressionToPhp(
       const trimmed = rawFallback.trim();
       const i18nMatch = trimmed.match(/__\(\s*['"]([^'"]+)['"]\s*\)/);
       if (i18nMatch) {
-        fallbackPhp = ` ?: __('${i18nMatch[1].replace(/'/g, "\\'")}', 'hotelchecker24')`;
+        fallbackPhp = ` ?: __('${i18nMatch[1].replace(/'/g, "\\'")}', '${textDomain}')`;
       } else if (trimmed.startsWith("'") || trimmed.startsWith('"')) {
         fallbackPhp = ` ?: ${trimmed}`;
       } else {

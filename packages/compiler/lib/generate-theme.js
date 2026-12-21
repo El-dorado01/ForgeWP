@@ -1073,6 +1073,7 @@ export async function generateTheme({
         config.textDomain,
         richTextFieldKeys,
         effectiveAssetGraph,
+        { mainQueryTemplate: true },
       ),
     );
     processedArchive = extractTemplateContent(
@@ -1100,6 +1101,7 @@ export async function generateTheme({
   const compiledBlocks = compileBlocks(themeRoot, outDir, {
     strict: !!strict,
     cssFile: assets?.cssFile,
+    textDomain: config.textDomain,
   });
 
   const iconRegistryJson = JSON.stringify(buildEditorIconRegistry());
@@ -2271,12 +2273,14 @@ if (window.forgeWpBlocks) {
 
       if (isHierarchyTemplate) {
         const rawHtml = readFileSync(path.join(forgewpDir, file), 'utf8');
+        const isListingTemplate = !name.startsWith('single-');
         let processedHtml = injectAutoHydrationMarkers(
           processMarkup(
             rawHtml,
             config.textDomain,
             getRichTextKeysForSlug(`${name}-page`),
             effectiveAssetGraph,
+            { mainQueryTemplate: isListingTemplate },
           ),
         );
         processedHtml = extractTemplateContent(
@@ -2310,6 +2314,10 @@ if (window.forgeWpBlocks) {
           );
         }
 
+        // A single template renders its markup once for the queried post. An
+        // archive/taxonomy template's markup is the whole listing page: its
+        // <WpQueryLoop> walks the main query itself (mainQueryTemplate above),
+        // so the page is included once, not once per post.
         const phpLoop = name.startsWith('single-')
           ? `    if (have_posts()) {
         the_post();
@@ -2317,14 +2325,7 @@ if (window.forgeWpBlocks) {
     } else {
         include $markup_file;
     }`
-          : `    if (have_posts()) {
-        while (have_posts()) {
-            the_post();
-            include $markup_file;
-        }
-    } else {
-        include $markup_file;
-    }`;
+          : `    include $markup_file;`;
 
         const phpContent = `<?php
 /**

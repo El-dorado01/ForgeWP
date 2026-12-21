@@ -80,6 +80,7 @@ export type { RouterProps, RouteProps, SwitchProps } from './components/Router';
 // Hooks & Utilities
 export {
   useWpTitle,
+  useWpArchiveTitle,
   useWpContent,
   useWpExcerpt,
   useWpPermalink,

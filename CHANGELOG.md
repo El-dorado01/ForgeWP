@@ -10,6 +10,49 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-21: compiler 0.6.11, react 0.6.6 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.10 → **0.6.11** |
+| `@forgewp/react` | 0.6.5 → **0.6.6** |
+| `create-forgewp` | 0.6.10 → **0.6.11** |
+
+New projects install `@forgewp/compiler` `^0.6.11` and `@forgewp/react` `^0.6.6`. Existing
+projects get every fix below with `pnpm update @forgewp/compiler @forgewp/react` and a fresh
+`pnpm export`; no project files need to change.
+
+### Fixes
+
+- **Archive pages list the right posts** (`@forgewp/compiler`, `@forgewp/react`). In Vite
+  projects every `<WpQueryLoop>` exported as its own new `WP_Query`, so `/category/engineering/`
+  listed every post and `/page/2/` repeated page 1. The first `<WpQueryLoop>` without filter
+  props in `archive.tsx`, `archive-<type>.tsx` or `taxonomy*.tsx` now loops over the query
+  WordPress already ran for that URL (category, tag, author, date or post type archive), and
+  WordPress paginates it. On these loops the number of posts per page comes from
+  **Settings → Reading → Blog pages show at most**. Loops with filters, and any later loop on
+  the same template, keep their own query. `useMainQuery={true|false}` now works in Vite to force
+  either behaviour.
+- **Post type and taxonomy archives no longer repeat the page** (`@forgewp/compiler`).
+  `archive-<type>.php` and `taxonomy*.php` included the whole page once per post.
+- **Post cards no longer hydrate the whole template** (`@forgewp/compiler`). `useWpPermalink`,
+  `useWpDate`, `useWpField`, `useWpTaxonomyList` and `useWpPagePath` export as PHP, but the
+  compiler treated them as browser-only, so any template with a post card that links to its
+  post (the usual archive) shipped JavaScript and was re-rendered in the browser.
+- **The theme's own text domain in translations** (`@forgewp/compiler`). Block `render.php`
+  files and `useWpCustomField` fallbacks wrapped strings in `__()` with the text domain
+  `hotelchecker24`, left over from another project, so their translations never loaded. They
+  now use `textDomain` from `wp.config.ts`.
+
+### Added
+
+- **`useWpArchiveTitle()`** (`@forgewp/react`) shows the heading of the archive being viewed,
+  such as "Category: Engineering". It exports as `the_archive_title()`. `useWpTitle()` outside a
+  loop on an archive page prints the first post's title instead.
+- **`pnpm forgewp doctor` warns about static `useWpQuery` lists** (`@forgewp/compiler`). When
+  `useWpQuery` is the only thing in a component that needs the browser, doctor suggests
+  `<WpQueryLoop>`, which exports as a PHP loop with no JavaScript.
+
 ## 2026-12-21: compiler 0.6.10 patch
 
 | Package | Version |

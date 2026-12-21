@@ -1083,8 +1083,8 @@ export function useWpCategories(): string {
   if (IS_DEV) return '<a href="#">Technology</a>, <a href="#">Design</a>';
   return '__FORGEWP_THE_CATEGORY_LIST__';
 }
-export function useWpArchiveTitle(): string {
-  if (IS_DEV) return 'Category: Technology';
+export function useWpArchiveTitle(fallback = 'Category: Technology'): string {
+  if (IS_DEV) return fallback;
   return '__FORGEWP_THE_ARCHIVE_TITLE__';
 }
 

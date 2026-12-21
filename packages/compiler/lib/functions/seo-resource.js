@@ -664,7 +664,7 @@ if (!function_exists('forgewp_seo_resource')) {
 
     // Capture this page's own head output. Start first, end last. If another
     // plugin or the theme still has its own output buffer open when wp_head
-    // ends (hotelchecker24's og-fallback closes at PHP_INT_MAX too), leave ours
+    // ends (a legacy theme's og-fallback closes at PHP_INT_MAX too), leave ours
     // open and finish at the start of wp_footer, keeping only what precedes
     // </head>. Never close someone else's buffer.
     add_action('wp_head', function () {

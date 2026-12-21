@@ -380,6 +380,32 @@ function injectPaddingClassesIntoEditJsx(code, tokensToStrip = []) {
 }
 
 /**
+ * The text domain block render.php files pass to __(). Prefers the value the
+ * caller read from wp.config.ts; falls back to reading `textDomain` from the
+ * theme's wp.config.ts source, then to 'forgewp'.
+ *
+ * @param {string} themeRoot
+ * @param {string | undefined} configured
+ * @returns {string}
+ */
+export function resolveBlockTextDomain(themeRoot, configured) {
+  if (typeof configured === 'string' && configured.trim()) return configured.trim();
+  for (const name of ['wp.config.ts', 'wp.config.js', 'wp.config.mjs']) {
+    const configPath = path.join(themeRoot || '', name);
+    if (!existsSync(configPath)) continue;
+    try {
+      const m = readFileSync(configPath, 'utf8').match(
+        /textDomain\s*:\s*['"]([^'"]+)['"]/,
+      );
+      if (m) return m[1];
+    } catch {
+      // fall through to the default
+    }
+  }
+  return 'forgewp';
+}
+
+/**
  * Scans components and pages recursively for JSDoc annotated blocks,
  * auto-generates wrapper block code inside src/blocks/generated/,
  * then compiles both handcrafted and generated blocks into WordPress block files.
@@ -413,6 +439,11 @@ export function compileBlocks(themeRoot, outDir, options = {}) {
   });
 
   const editorStyle = resolveBlockEditorStyle(outDir, options.cssFile);
+
+  // The theme's own text domain (wp.config.ts `textDomain`) for every
+  // translatable string a block's render.php emits.
+  const textDomain = resolveBlockTextDomain(themeRoot, options.textDomain);
+  const phpTextDomain = textDomain.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
   const handcraftedDir = path.join(themeRoot, 'src', 'blocks');
   const generatedDir = path.join(themeRoot, 'src', 'blocks', 'generated');
@@ -1889,6 +1920,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
             localVars,
             freeFunctions: phpFreeFunctions,
             themeRoot,
+            textDomain,
           });
           if (astPhpMarkup === null) {
             markLegacyFallback('index:generatePhpMarkupFromJsx');
@@ -2473,7 +2505,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
                 .replace(/'/g, "\\'")
                 .trim()
                 .replace(/\s+/g, ' ');
-              return `${attr}="<?php echo esc_attr( __('${escaped}', 'hotelchecker24') ); ?>"`;
+              return `${attr}="<?php echo esc_attr( __('${escaped}', '${phpTextDomain}') ); ?>"`;
             },
           );
 
@@ -2484,7 +2516,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
                 .replace(/'/g, "\\'")
                 .trim()
                 .replace(/\s+/g, ' ');
-              return `<?php echo esc_html( __('${escaped}', 'hotelchecker24') ); ?>`;
+              return `<?php echo esc_html( __('${escaped}', '${phpTextDomain}') ); ?>`;
             },
           );
 
