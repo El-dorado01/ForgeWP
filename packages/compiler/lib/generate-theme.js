@@ -1100,6 +1100,7 @@ export async function generateTheme({
   const compiledBlocks = compileBlocks(themeRoot, outDir, {
     strict: !!strict,
     cssFile: assets?.cssFile,
+    textDomain: config.textDomain,
   });
 
   const iconRegistryJson = JSON.stringify(buildEditorIconRegistry());
