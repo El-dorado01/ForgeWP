@@ -10,6 +10,19 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Fixes
+
+- **`pnpm dev` uses your `wp.config.ts` colours and fonts** (`@forgewp/compiler`). The
+  dev server never set the `--wp--preset--*` variables that WordPress prints from
+  `theme.json`, because the starter layout renders `<PresetsStyle />` without props. Every
+  Tailwind token that points at a preset (`bg-brand`, `font-sans`, `text-foreground` …) showed
+  its `globals.css` fallback in dev and a different value in the exported theme (for example
+  an orange `text-brand` in dev and the palette's `#ff000c` in WordPress). The dev runtime now
+  writes the palette, font sizes, font families and layout sizes from `wp.config.ts` as
+  `--wp--preset--*` variables, loads the configured Google Fonts, and reloads the page when
+  `wp.config.ts` changes. Existing projects get the fix by updating `@forgewp/compiler`; no
+  project files change. Export output is unchanged.
+
 ## 2026-12-15: create-forgewp 0.6.9 patch
 
 | Package | Version |

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from './load-config.js';
 import { buildFormsPreviewData, formsPreviewScript } from './forms-preview.js';
+import { buildDevPresets, devPresetsScript } from './dev-presets.js';
 
 /**
  * ForgeWP Vite Virtual Plugin
@@ -21,10 +22,12 @@ export function forgewpVirtualPlugin(options = {}) {
   let development = false;
   let formPreview = buildFormsPreviewData({});
   let authPreview = {};
+  let devPresets = buildDevPresets({});
   async function refreshForms() {
     const configPath = path.join(projectRoot, 'wp.config.ts');
     const config = fs.existsSync(configPath) ? await loadConfig(projectRoot) : {};
     formPreview = buildFormsPreviewData(config);
+    devPresets = buildDevPresets(config);
     const auth = config.auth || {};
     authPreview = { registration: auth.features?.registration, emailVerification: auth.features?.emailVerification, autoLoginAfterSignup: auth.features?.autoLoginAfterSignup, defaultRole: auth.defaultRole, loginField: auth.loginField, registrationMetaFields: auth.registrationMetaFields || [], reservedUsernames: (auth.reservedUsernames || ['admin', 'system', 'root']).map((name) => name.toLowerCase()) };
   }
@@ -392,6 +395,7 @@ if (typeof window !== 'undefined') {
   };
   window._forgeWpMockMenus = menusData;
   window._forgeWpMockTranslations = translationsData;
+  ${development ? devPresetsScript(devPresets) : ''}
   ${development ? formsPreviewScript(formPreview) : ''}
   ${development ? `window._forgeWpAuthPreview = ${JSON.stringify(authPreview)};` : ''}
   ${hasAuth ? `window._forgeWpMockUsers = usersData;\n  window._forgeWpMockRoles = rolesData;\n  window._forgeWpMockSessions = sessionsData;` : ''}
