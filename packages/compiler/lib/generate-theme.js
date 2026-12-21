@@ -2849,7 +2849,7 @@ ${footerCall}
           (p) => p && p.slug === 'background',
         );
         const textPreset = config.settings.color.palette.find(
-          (p) => p && (p.slug === 'text' || p.slug === 'primary'),
+          (p) => p && (p.slug === 'foreground' || p.slug === 'text' || p.slug === 'primary'),
         );
 
         if (bgPreset && !themeJson.styles.color.background) {
