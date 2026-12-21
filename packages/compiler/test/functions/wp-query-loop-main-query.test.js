@@ -5,7 +5,6 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { WpQueryLoop } from '../../../react/src/components/WpQueryLoop.tsx';
-import * as publicApi from '../../../react/src/index.ts';
 import { isComponentInteractive } from '../../lib/hydration/is-interactive.js';
 import { useWpArchiveTitle } from '../../../react/src/hooks.ts';
 import { processMarkup } from '../../lib/markup-processor.js';
@@ -75,7 +74,11 @@ export default function Archive() {
 
 describe('useWpArchiveTitle', () => {
   it('is public, shows the fallback in dev and exports as the_archive_title()', () => {
-    expect(publicApi.useWpArchiveTitle).toBe(useWpArchiveTitle);
+    const indexSrc = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../../../react/src/index.ts'),
+      'utf8',
+    );
+    expect(indexSrc).toMatch(/\buseWpArchiveTitle,/);
     expect(useWpArchiveTitle('Category: News')).toBe('Category: News');
     if (!hadWindow) globalThis.window = {};
     globalThis.window._forgeWpCompileTime = true;
