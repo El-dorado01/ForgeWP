@@ -15,10 +15,11 @@ and a new, empty **Unreleased** section starts above it.
 | Package | Version |
 | --- | --- |
 | `@forgewp/compiler` | 0.6.9 → **0.6.10** |
+| `create-forgewp` | 0.6.9 → **0.6.10** |
 
-No other package versions change. Projects created with `create-forgewp` 0.6.9 install
-`@forgewp/compiler` `^0.6.9`, so `pnpm update @forgewp/compiler` (or a new scaffold) picks
-up this patch.
+New projects install `@forgewp/compiler` `^0.6.10`. Existing projects created with 0.6.9
+get the compiler fixes with `pnpm update @forgewp/compiler`; the palette slug change below
+needs two small edits in the project (the export warning says which).
 
 ### Fixes
 
@@ -32,6 +33,15 @@ up this patch.
   `--wp--preset--*` variables, loads the configured Google Fonts, and reloads the page when
   `wp.config.ts` changes. Existing projects get the fix by updating `@forgewp/compiler`; no
   project files change. Export output is unchanged.
+- **Block editor colours work with the starter palette** (`create-forgewp`, `@forgewp/compiler`).
+  The starter palette named its text colour `text`. WordPress prints
+  `.has-text-color { color: var(--wp--preset--color--text) !important }` for it, and also puts
+  `has-text-color` on every block with a custom text colour, so any text colour an editor picked
+  showed as the palette's text colour. New projects use the slug `foreground`
+  (`--wp--preset--color--foreground` in `globals.css`). `forgewp export` now warns when the palette
+  uses `text`, `link` or `border`, and `theme.json`'s default text colour also accepts `foreground`.
+  To fix an existing project, change `slug: 'text'` to `slug: 'foreground'` in `wp.config.ts` and
+  `--wp--preset--color--text` to `--wp--preset--color--foreground` in `src/app/globals.css`.
 - **`forgewp export` install hint matches WordPress** (`@forgewp/compiler`). The last line now reads
   "Appearance → Themes → Add Theme → Upload Theme". WordPress renamed the button from
   "Add New Theme" to "Add Theme" in 6.8; the old hint said "Add New".

@@ -127,3 +127,16 @@ describe('dev presets from wp.config.ts', () => {
     }
   });
 });
+
+describe('palette slugs that clash with WordPress classes', () => {
+  it('warns for text, link and border slugs only', async () => {
+    const { findClashingPaletteSlugs, paletteSlugWarning } = await import('../../lib/palette-slugs.js');
+    const config = (slugs) => ({ settings: { color: { palette: slugs.map((slug) => ({ name: slug, slug, color: '#000' })) } } });
+    expect(findClashingPaletteSlugs(config(['brand', 'background', 'foreground']))).toEqual([]);
+    expect(paletteSlugWarning(config(['brand', 'foreground']))).toBeNull();
+    expect(findClashingPaletteSlugs(config(['brand', 'text', 'link', 'border']))).toEqual(['text', 'link', 'border']);
+    const w = paletteSlugWarning(config(['text']));
+    expect(w.code).toBe('palette-slug-clash');
+    expect(w.message).toContain('has-text-color');
+  });
+});

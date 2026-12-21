@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { paletteSlugWarning } from './palette-slugs.js';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import pc from 'picocolors';
 import { buildAdapterAssets } from './adapter-build.js';
@@ -218,6 +219,9 @@ export async function exportTheme(options) {
       'green',
     );
   }
+
+  const paletteWarning = paletteSlugWarning(config);
+  if (paletteWarning) exportWarnings.push(paletteWarning);
 
   const excludedPublic = removeExcludedPublicFiles(themeRoot, outDir, config.assets?.exclude, globToRegExp);
   if (excludedPublic.length > 0) {
