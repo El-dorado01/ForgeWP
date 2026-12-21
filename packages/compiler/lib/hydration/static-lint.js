@@ -1,9 +1,35 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
-import { ts } from "./is-interactive.js";
+import { ts, createInteractivityChecker } from "./is-interactive.js";
 import { scanForHydrationIslandsWithProps } from "./islands-scanner.js";
 import { loadMockData } from "../functions/seed-mock-data.js";
 import { loadProductsData } from "../functions/seed-products.js";
+
+/**
+ * True when the file would be static (no island) if its useWpQuery calls were
+ * not there: no state, effects, handlers, browser globals or motion.
+ *
+ * @param {string} filePath
+ * @param {string} content
+ * @returns {boolean}
+ */
+export function isStaticApartFromUseWpQuery(filePath, content) {
+  try {
+    // Same-length stand-in keeps positions stable; useWpTitle is server-safe.
+    const masked = content.replace(/\buseWpQuery(\s*\()/g, "useWpTitle$1");
+    const sourceFile = ts.createSourceFile(
+      filePath,
+      masked,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const { isNodeInteractive } = createInteractivityChecker(sourceFile, ts);
+    return !isNodeInteractive(sourceFile);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Statically analyzes theme templates to detect missing metadata,
@@ -312,6 +338,19 @@ export function runStaticLintChecks(themeRoot) {
             severity: "warning"
           });
         }
+      }
+
+      // 5a. useWpQuery in a component that is otherwise static. useWpQuery
+      //     fetches in the browser, so it alone turns the component into a
+      //     hydrated island (JavaScript on every page view, an empty list until
+      //     it loads). A list with no client behaviour belongs in <WpQueryLoop>.
+      if (/\buseWpQuery\s*\(/.test(content) && isStaticApartFromUseWpQuery(filePath, content)) {
+        violations.push({
+          type: "query",
+          file: relFile,
+          message: `${path.basename(filePath)} uses useWpQuery but nothing else in it needs the browser. useWpQuery always ships JavaScript and loads posts after the page renders. For a list that doesn't filter, search or paginate in place, use <WpQueryLoop>, which exports as a PHP loop with no JavaScript.`,
+          severity: "warning"
+        });
       }
 
       // 5. useWpQuery arguments audit
