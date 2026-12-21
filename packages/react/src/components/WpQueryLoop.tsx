@@ -33,8 +33,15 @@ export interface WpQueryLoopProps {
    */
   posts?: Array<WpPost | Record<string, any>>;
   /**
-   * Used by the Next.js Server Component adapter: when true (default), compiles to
-   * the main WordPress archive loop (`have_posts()`); set false for a custom `WP_Query`.
+   * Whether the exported PHP loops over WordPress's own (main) query instead of
+   * running a new `WP_Query`.
+   *
+   * - Vite: left unset, the first loop in an archive or taxonomy template
+   *   (`archive.tsx`, `archive-<type>.tsx`, `taxonomy*.tsx`) that has no filter
+   *   props uses the main query, so a category page lists only that category's
+   *   posts and WordPress handles pagination. Set `true` to force it, `false`
+   *   to always run a separate query (a "latest posts" sidebar on an archive).
+   * - Next.js Server Components: defaults to true.
    */
   useMainQuery?: boolean;
   /** Optional render function per post item (supported in both Vite React and Next.js). */
@@ -66,6 +73,7 @@ export function WpQueryLoop({
   taxTerms = '',
   postIn,
   posts: postsProp,
+  useMainQuery,
   renderItem,
   children,
 }: WpQueryLoopProps) {
@@ -108,6 +116,9 @@ export function WpQueryLoop({
         taxTaxonomy,
         taxTerms,
         postIn,
+        ...(typeof useMainQuery === 'boolean'
+          ? { mainquery: useMainQuery ? 'true' : 'false' }
+          : {}),
       }),
       renderPost(compileTokenPost, 0),
       React.createElement('forgewp-query-loop-end'),
