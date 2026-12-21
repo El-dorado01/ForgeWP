@@ -10,6 +10,16 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-21: compiler 0.6.10 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.9 → **0.6.10** |
+
+No other package versions change. Projects created with `create-forgewp` 0.6.9 install
+`@forgewp/compiler` `^0.6.9`, so `pnpm update @forgewp/compiler` (or a new scaffold) picks
+up this patch.
+
 ### Fixes
 
 - **`pnpm dev` uses your `wp.config.ts` colours and fonts** (`@forgewp/compiler`). The
@@ -22,6 +32,9 @@ and a new, empty **Unreleased** section starts above it.
   `--wp--preset--*` variables, loads the configured Google Fonts, and reloads the page when
   `wp.config.ts` changes. Existing projects get the fix by updating `@forgewp/compiler`; no
   project files change. Export output is unchanged.
+- **`forgewp export` install hint matches WordPress** (`@forgewp/compiler`). The last line now reads
+  "Appearance → Themes → Add Theme → Upload Theme". WordPress renamed the button from
+  "Add New Theme" to "Add Theme" in 6.8; the old hint said "Add New".
 
 ## 2026-12-15: create-forgewp 0.6.9 patch
 

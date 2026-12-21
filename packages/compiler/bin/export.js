@@ -202,7 +202,7 @@ async function main() {
     );
     console.log(`    ${ui.command(displayPath(output))}${size ? `  ${c.dim(size)}` : ''}`);
     if (result.zipPath) {
-      console.log(ui.detail('Install it in WordPress: Appearance → Themes → Add New → Upload Theme'));
+      console.log(ui.detail('Install it in WordPress: Appearance → Themes → Add Theme → Upload Theme'));
     }
     console.log('');
     const made = Object.entries(logs.counts).map(([what, n]) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`);
