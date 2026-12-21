@@ -75,3 +75,68 @@ describe('forgewpVirtualPlugin (Zero-Clutter Virtual Runtime)', () => {
     expect(result.code).toBe(`import 'virtual:forgewp-runtime';\n` + rawCode);
   });
 });
+
+describe('dev presets from wp.config.ts', () => {
+  it('builds --wp--preset--* variables and a Google Fonts URL', async () => {
+    const { buildDevPresets, devPresetsScript } = await import('../../lib/dev-presets.js');
+    const presets = buildDevPresets({
+      settings: {
+        layout: { contentSize: '720px', wideSize: '1200px' },
+        color: { palette: [{ name: 'Brand', slug: 'brand', color: '#ff000c' }] },
+        typography: {
+          fontSizes: [{ name: 'Small', slug: 'sm', size: '0.875rem' }],
+          fontFamilies: [{ name: 'Sans', slug: 'sans', fontFamily: 'Outfit, system-ui, sans-serif' }],
+          googleFonts: ['Outfit:wght@400;700', 'Space Grotesk:wght@700'],
+        },
+      },
+    });
+
+    expect(presets.css).toContain('--wp--preset--color--brand: #ff000c;');
+    expect(presets.css).toContain('--wp--preset--font-size--sm: 0.875rem;');
+    expect(presets.css).toContain('--wp--preset--font-family--sans: Outfit, system-ui, sans-serif;');
+    expect(presets.css).toContain('--wp--style--global--content-size: 720px;');
+    expect(presets.fontsHref).toBe(
+      'https://fonts.googleapis.com/css2?family=Outfit%3Awght%40400%3B700&family=Space%20Grotesk%3Awght%40700&display=swap',
+    );
+    expect(devPresetsScript(presets)).toContain('forgewp-dev-presets');
+    expect(devPresetsScript(buildDevPresets({}))).toBe('');
+  });
+
+  it('injects the presets into the dev runtime only', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forgewp-presets-test-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'presets-theme', type: 'module' }));
+      fs.writeFileSync(
+        path.join(dir, 'wp.config.ts'),
+        `export default { name: 'T', slug: 't', version: '0.1.0', settings: { color: { palette: [{ name: 'Brand', slug: 'brand', color: '#123456' }] } } };`,
+      );
+
+      const dev = forgewpVirtualPlugin({ projectRoot: dir });
+      dev.configResolved({ command: 'serve' });
+      await dev.buildStart.call({});
+      const devCode = dev.load('\0virtual:forgewp-runtime');
+      expect(devCode).toContain('forgewp-dev-presets');
+      expect(devCode).toContain('--wp--preset--color--brand: #123456;');
+
+      const build = forgewpVirtualPlugin({ projectRoot: dir });
+      build.configResolved({ command: 'build' });
+      await build.buildStart.call({});
+      expect(build.load('\0virtual:forgewp-runtime')).not.toContain('forgewp-dev-presets');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('palette slugs that clash with WordPress classes', () => {
+  it('warns for text, link and border slugs only', async () => {
+    const { findClashingPaletteSlugs, paletteSlugWarning } = await import('../../lib/palette-slugs.js');
+    const config = (slugs) => ({ settings: { color: { palette: slugs.map((slug) => ({ name: slug, slug, color: '#000' })) } } });
+    expect(findClashingPaletteSlugs(config(['brand', 'background', 'foreground']))).toEqual([]);
+    expect(paletteSlugWarning(config(['brand', 'foreground']))).toBeNull();
+    expect(findClashingPaletteSlugs(config(['brand', 'text', 'link', 'border']))).toEqual(['text', 'link', 'border']);
+    const w = paletteSlugWarning(config(['text']));
+    expect(w.code).toBe('palette-slug-clash');
+    expect(w.message).toContain('has-text-color');
+  });
+});

@@ -23,7 +23,7 @@
   --color-secondary: var(--wp--preset--color--secondary, #4f46e5);
   --color-accent: var(--wp--preset--color--accent, #f59e0b);
   --color-bg-light: var(--wp--preset--color--background, #fafafa);
-  --color-text-slate: var(--wp--preset--color--text, #0f172a);
+  --color-text-slate: var(--wp--preset--color--foreground, #0f172a);
 
   /* ForgeWP's own brand orange (logo dot), used by the starter welcome page.
      Separate from --color-brand/--color-primary, which belong to your theme. */
@@ -31,11 +31,11 @@
 
   /* Shadcn Core Theme Compatibility (Tailwind v4) */
   --color-background: var(--wp--preset--color--background, #fafafa);
-  --color-foreground: var(--wp--preset--color--text, #0f172a);
+  --color-foreground: var(--wp--preset--color--foreground, #0f172a);
   --color-primary: oklch(0.61 0.22 42.5);
   --color-primary-foreground: #ffffff;
   --color-card: var(--wp--preset--color--background, #fafafa);
-  --color-card-foreground: var(--wp--preset--color--text, #0f172a);
+  --color-card-foreground: var(--wp--preset--color--foreground, #0f172a);
   --color-border: #e4e4e7;
   --color-input: #e4e4e7;
   --color-ring: oklch(0.61 0.22 42.5);

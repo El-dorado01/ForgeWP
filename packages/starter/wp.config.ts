@@ -46,7 +46,7 @@ export default defineConfig({
         { name: 'Brand Secondary', slug: 'secondary', color: '#1e293b' },
         { name: 'Accent Amber', slug: 'accent', color: '#f59e0b' },
         { name: 'Background Light', slug: 'background', color: '#fafafa' },
-        { name: 'Text Slate', slug: 'text', color: '#0f172a' },
+        { name: 'Text Slate', slug: 'foreground', color: '#0f172a' },
       ],
     },
     typography: {
