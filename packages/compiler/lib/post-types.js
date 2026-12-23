@@ -3,7 +3,7 @@ import path from 'node:path';
 import { closestMatch } from './closest-match.js';
 import { loadMockData } from './functions/seed-mock-data.js';
 import { discoverNextDynamicHierarchy } from './next-dynamic-routes.js';
-import { resolvePageTemplateIntent } from './template-discovery.js';
+import { POST_TYPE_DIR, resolvePageTemplateIntent } from './template-discovery.js';
 
 /** cms/*.json files that hold something other than posts. */
 const NON_POST_JSON = new Set([
@@ -99,19 +99,21 @@ function pagesSinglePostType(name, source) {
 }
 
 /**
- * React/Vite: src/app/single-<type> and archive-<type> files, plus src/app/pages
- * files that export as a single template (SingleProject.tsx, pageConfig.postType).
+ * React/Vite: single-<type> and archive-<type> files in src/app/post-types or
+ * directly in src/app, plus src/app/pages files that export as a single template (SingleProject.tsx, pageConfig.postType).
  * @returns {{ file: string, kind: 'single' | 'archive', postType: string }[]}
  */
 export function reactPostTypeTemplates(themeRoot) {
   const list = (dir) => (existsSync(dir) ? readdirSync(dir).filter((name) => /\.(?:tsx|jsx)$/.test(name)).sort() : []);
-  const appDir = path.join(themeRoot, 'src', 'app');
-  const pagesDir = path.join(appDir, 'pages');
-  return [
-    ...list(appDir)
+  const pagesDir = path.join(themeRoot, 'src', 'app', 'pages');
+  const inFolder = (rel) =>
+    list(path.join(themeRoot, rel))
       .map((name) => /^(single|archive)-(.+)\.(?:tsx|jsx)$/.exec(name))
       .filter(Boolean)
-      .map(([name, kind, postType]) => ({ file: `src/app/${name}`, kind, postType })),
+      .map(([name, kind, postType]) => ({ file: `${rel}/${name}`, kind, postType }));
+  return [
+    ...inFolder(`src/app/${POST_TYPE_DIR}`),
+    ...inFolder('src/app'),
     ...list(pagesDir)
       .map((name) => ({
         file: `src/app/pages/${name}`,
@@ -154,30 +156,57 @@ export function findUnmatchedPostTypeTemplates(themeRoot, config = {}) {
     .map(({ file, postType }) => ({ file, postType, suggestion: closestMatch(postType, custom) }));
 }
 
-/** What to print about unmatched templates: one line each, then how to fix them. */
-export function describeUnmatchedTemplates(templates, config = {}) {
-  const rename = config.frameworkAdapter === 'nextjs' ? 'Rename the route folder' : 'Rename the file';
-  return [
-    ...templates.map(
-      ({ file, postType, suggestion }) =>
-        `${file}: there is no "${postType}" post type.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`,
-    ),
-    `${rename} to match a post type, or create the type with "pnpm forgewp make:post-type <slug>".`,
-    'If a WordPress plugin registers the post type, you can ignore this.',
-  ];
+/** React/Vite: post type templates directly in src/app instead of their own folder. */
+export function misplacedPostTypeTemplates(themeRoot) {
+  return reactPostTypeTemplates(themeRoot).filter(({ file }) => path.posix.dirname(file) === 'src/app');
 }
 
-/** Export warning in the shape used by export-theme.js, or null. */
-export function unmatchedTemplateWarning(themeRoot, config = {}) {
-  const templates = findUnmatchedPostTypeTemplates(themeRoot, config);
-  if (templates.length === 0) return null;
-  return {
-    code: 'unmatched-post-type-template',
-    message:
-      templates.length === 1
-        ? '1 template has no matching post type, so WordPress will not use it.'
-        : `${templates.length} templates have no matching post type, so WordPress will not use them.`,
-    details: describeUnmatchedTemplates(templates, config),
-    templates,
-  };
+const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+/**
+ * Problems with single and archive templates, in the warning shape used by
+ * export-theme.js. doctor prints the same list.
+ * @returns {{ code: string, message: string, details: string[] }[]}
+ */
+export function postTypeTemplateWarnings(themeRoot, config = {}) {
+  const isNext = config.frameworkAdapter === 'nextjs';
+  const warnings = [];
+
+  const unmatched = findUnmatchedPostTypeTemplates(themeRoot, config);
+  if (unmatched.length > 0) {
+    warnings.push({
+      code: 'unmatched-post-type-template',
+      message: `${count(unmatched.length, 'template')} without a matching post type. WordPress will not use ${unmatched.length === 1 ? 'it' : 'them'}.`,
+      details: [
+        ...unmatched.map(
+          ({ file, postType, suggestion }) =>
+            `${file}: there is no "${postType}" post type.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`,
+        ),
+        `${isNext ? 'Rename the route folder' : 'Rename the file'} to match a post type, or create the type with "pnpm forgewp make:post-type <slug>".`,
+        'If a WordPress plugin registers the post type, you can ignore this.',
+      ],
+    });
+  }
+  if (isNext) return warnings;
+
+  const folder = `src/app/${POST_TYPE_DIR}`;
+  const inFolder = (file) => existsSync(path.join(themeRoot, folder, path.basename(file)));
+  const misplaced = misplacedPostTypeTemplates(themeRoot).map(({ file }) => file);
+  const duplicates = misplaced.filter(inFolder);
+  const movable = misplaced.filter((file) => !inFolder(file));
+  if (duplicates.length > 0) {
+    warnings.push({
+      code: 'duplicate-post-type-template',
+      message: `${count(duplicates.length, 'template')} also in ${folder}/. The export uses the one in ${folder}/.`,
+      details: [...duplicates, 'Delete the copy you do not need.'],
+    });
+  }
+  if (movable.length > 0) {
+    warnings.push({
+      code: 'misplaced-post-type-template',
+      message: `${count(movable.length, 'post type template')} outside ${folder}/. The export still works.`,
+      details: [...movable, 'Run "pnpm forgewp move:post-types" to move them and update their imports.'],
+    });
+  }
+  return warnings;
 }

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tryParseSource } from './blocks/ast-parser.js';
 import { reactPostTypeTemplates } from './post-types.js';
+import { POST_TYPE_DIR } from './template-discovery.js';
 import { getProjectExtensions, writeScaffoldFile } from './project-language.js';
 
 const ROUTES_FILES = ['routes.tsx', 'routes.jsx', 'routes.ts', 'routes.js'];
@@ -60,7 +61,7 @@ function addRouteImports(source, ast, componentName, postType) {
     if (named) edits.push({ at: named.specifiers.at(-1).end, text: ', WpQueryLoop' });
     else newLines.push('import { WpQueryLoop } from "@forgewp/react";');
   }
-  newLines.push(`import ${componentName} from "./single-${postType}";`);
+  newLines.push(`import ${componentName} from "./${POST_TYPE_DIR}/single-${postType}";`);
 
   if (imports.length > 0) edits.push({ at: imports.at(-1).end, text: `\n${newLines.join('\n')}` });
   else edits.push({ at: 0, text: `${newLines.join('\n')}\n` });
@@ -125,7 +126,7 @@ function addPreviewRoute(themeRoot, postType, componentName) {
 }
 
 /**
- * React/Vite: writes src/app/single-<postType> and its preview route.
+ * React/Vite: writes src/app/<POST_TYPE_DIR>/single-<postType> and its preview route.
  * An existing design is kept unless `overwrite` is set.
  */
 export function scaffoldReactSingle(themeRoot, { postType, samplePost, overwrite = false }) {
@@ -133,11 +134,11 @@ export function scaffoldReactSingle(themeRoot, { postType, samplePost, overwrite
   const existing = reactPostTypeTemplates(themeRoot).find(
     (template) => template.kind === 'single' && template.postType === postType,
   );
-  const file = existing?.file || `src/app/single-${postType}${jsxExt}`;
-  // Only a file this command wrote (src/app/single-<type>) can be reset.
-  if (existing && !(overwrite && file.startsWith('src/app/single-'))) return { status: 'exists', file };
+  const file = existing?.file || `src/app/${POST_TYPE_DIR}/single-${postType}${jsxExt}`;
+  // A design in src/app/pages was never written by this command, so it is not reset.
+  if (existing && !(overwrite && !file.startsWith('src/app/pages/'))) return { status: 'exists', file };
 
-  mkdirSync(path.join(themeRoot, 'src', 'app'), { recursive: true });
+  mkdirSync(path.dirname(path.join(themeRoot, file)), { recursive: true });
   const componentName = `Single${postTypePascalCase(postType)}`;
   const customField = Object.keys(samplePost?.customFields || {})[0];
   writeScaffoldFile(themeRoot, path.join(themeRoot, file), singleSource(postType, componentName, customField));

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { paletteSlugWarning } from './palette-slugs.js';
-import { unmatchedTemplateWarning } from './post-types.js';
+import { postTypeTemplateWarnings } from './post-types.js';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import pc from 'picocolors';
 import { buildAdapterAssets } from './adapter-build.js';
@@ -223,8 +223,7 @@ export async function exportTheme(options) {
 
   const paletteWarning = paletteSlugWarning(config);
   if (paletteWarning) exportWarnings.push(paletteWarning);
-  const templateWarning = unmatchedTemplateWarning(themeRoot, config);
-  if (templateWarning) exportWarnings.push(templateWarning);
+  exportWarnings.push(...postTypeTemplateWarnings(themeRoot, config));
 
   const excludedPublic = removeExcludedPublicFiles(themeRoot, outDir, config.assets?.exclude, globToRegExp);
   if (excludedPublic.length > 0) {

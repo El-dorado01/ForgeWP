@@ -36,6 +36,7 @@ const subcommands = {
   'make:form': path.join(__dirname, 'make-form.js'),
   'make:sandbox': path.join(__dirname, 'make-sandbox.js'),
   'sync:routes': path.join(__dirname, 'sync-routes.js'),
+  'move:post-types': path.join(__dirname, 'move-post-types.js'),
   'sync:hooks': path.join(__dirname, 'sync-hooks.js'),
   seed: path.join(__dirname, 'seed.js'),
   'seed:products': path.join(__dirname, 'seed.js'),
@@ -192,6 +193,7 @@ function printHelp() {
     ['Maintenance', [
       ['doctor', 'Check project health'],
       ['repair', 'Restore missing framework files'],
+      ['move:post-types', 'Move post type templates into src/app/post-types and fix imports'],
       ['clean', 'Clear build caches and temporary files'],
       ['fresh', 'Reset the project to a clean starter'],
     ]],

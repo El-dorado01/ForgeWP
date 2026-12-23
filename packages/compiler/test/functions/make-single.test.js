@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseSource } from '../../lib/blocks/ast-parser.js';
 import { loadMockData } from '../../lib/functions/seed-mock-data.js';
-import { findUnmatchedPostTypeTemplates, unmatchedTemplateWarning } from '../../lib/post-types.js';
+import { movePostTypeTemplates } from '../../lib/move-post-types.js';
+import { findUnmatchedPostTypeTemplates, postTypeTemplateWarnings } from '../../lib/post-types.js';
+import { discoverReactTemplates } from '../../lib/template-discovery.js';
 import { onSyncRoutes } from '../../lib/react-adapter.js';
 
 const cliBin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../bin/cli.js');
@@ -93,13 +95,13 @@ describe('single pages in React/Vite projects', () => {
 
     // A dashed slug has to be a quoted key, or the whole mock-data file stops parsing.
     expect(loadMockData(root)['case-study']).toHaveLength(2);
-    expect(read('src/app/single-case-study.tsx')).toContain('export default function SingleCaseStudy()');
-    expect(read('src/app/single-case-study.tsx')).toContain('useWpCustomField("budget")');
+    expect(read('src/app/post-types/single-case-study.tsx')).toContain('export default function SingleCaseStudy()');
+    expect(read('src/app/post-types/single-case-study.tsx')).toContain('useWpCustomField("budget")');
 
     const routes = read('src/app/routes.tsx');
     expect(() => parseSource(routes)).not.toThrow();
     expect(routes).toContain('import { Route, Switch, WpQueryLoop } from "@forgewp/react";');
-    expect(routes).toContain('import SingleCaseStudy from "./single-case-study";');
+    expect(routes).toContain('import SingleCaseStudy from "./post-types/single-case-study";');
     expect(routes).toContain('<WpQueryLoop postType="case-study" postId={Number(params.id)}>');
     expect(routes.indexOf('path="/case-study/:id"')).toBeLessThan(routes.indexOf('Fallback route'));
   });
@@ -107,7 +109,7 @@ describe('single pages in React/Vite projects', () => {
   it('make:post-type --no-single only adds the post type', () => {
     expect(forgewp('make:post-type', 'book', '--no-single').status).toBe(0);
     expect(loadMockData(root).book).toHaveLength(2);
-    expect(existsSync(file('src/app/single-book.tsx'))).toBe(false);
+    expect(existsSync(file('src/app/post-types/single-book.tsx'))).toBe(false);
     expect(read('src/app/routes.tsx')).toBe(ROUTES);
   });
 
@@ -123,20 +125,20 @@ describe('single pages in React/Vite projects', () => {
 
   it('make:single creates the page once and never overwrites it', () => {
     expect(forgewp('make:single', 'project').status).toBe(0);
-    write('src/app/single-project.tsx', '// mine\n');
+    write('src/app/post-types/single-project.tsx', '// mine\n');
     const routes = read('src/app/routes.tsx');
 
     const again = forgewp('make:single', 'project');
     expect(again.status).toBe(0);
     expect(again.output).toContain('Kept existing single page');
-    expect(read('src/app/single-project.tsx')).toBe('// mine\n');
+    expect(read('src/app/post-types/single-project.tsx')).toBe('// mine\n');
     expect(read('src/app/routes.tsx')).toBe(routes);
   });
 
   it('make:single recognises a single template kept in src/app/pages', () => {
     write('src/app/pages/ProjectView.tsx', "export const pageConfig = { postType: 'project' };\nexport function ProjectView() { return null; }\n");
     expect(forgewp('make:single', 'project').output).toContain('Kept existing single page  src/app/pages/ProjectView.tsx');
-    expect(existsSync(file('src/app/single-project.tsx'))).toBe(false);
+    expect(existsSync(file('src/app/post-types/single-project.tsx'))).toBe(false);
 
     write('src/app/pages/SingleEvent.tsx');
     write('src/app/pages/AboutUs.tsx');
@@ -162,20 +164,20 @@ describe('single pages in React/Vite projects', () => {
     const sync = (isForce) =>
       silently(() => onSyncRoutes(root, { routesToScaffold: [], isForce, pc: {} }));
     sync(false);
-    const generated = read('src/app/single-project.tsx');
+    const generated = read('src/app/post-types/single-project.tsx');
     expect(generated).toContain('export default function SingleProject()');
     expect(existsSync(file('src/app/pages/SingleProjectPage.tsx'))).toBe(false);
 
-    write('src/app/single-project.tsx', '// mine\n');
+    write('src/app/post-types/single-project.tsx', '// mine\n');
     sync(false);
-    expect(read('src/app/single-project.tsx')).toBe('// mine\n');
+    expect(read('src/app/post-types/single-project.tsx')).toBe('// mine\n');
     sync(true);
-    expect(read('src/app/single-project.tsx')).toBe(generated);
+    expect(read('src/app/post-types/single-project.tsx')).toBe(generated);
 
     write('src/app/pages/SingleProjectPage.tsx');
-    write('src/app/single-project.tsx', '// wrapper\n');
+    write('src/app/post-types/single-project.tsx', '// wrapper\n');
     sync(true);
-    expect(read('src/app/single-project.tsx')).toBe('// wrapper\n');
+    expect(read('src/app/post-types/single-project.tsx')).toBe('// wrapper\n');
   });
 
   it('finds templates without a post type', () => {
@@ -189,7 +191,7 @@ describe('single pages in React/Vite projects', () => {
 
     // Declared in wp.config, registered in the project's own PHP: both count.
     write('src/server/plugin/types.php', "<?php register_post_type('projects', []);");
-    expect(unmatchedTemplateWarning(root, { postTypes: { event: {} } })).toBeNull();
+    expect(findUnmatchedPostTypeTemplates(root, { postTypes: { event: {} } })).toEqual([]);
 
     const doctor = forgewp('doctor', '--json');
     const check = JSON.parse(doctor.output).checks.find((c) => c.name === 'Post Type Templates');
@@ -201,6 +203,60 @@ describe('single pages in React/Vite projects', () => {
     expect(findUnmatchedPostTypeTemplates(root)).toHaveLength(1);
     write('package.json', '{ "dependencies": { "@forgewp/woocommerce": "*" } }');
     expect(findUnmatchedPostTypeTemplates(root)).toEqual([]);
+  });
+
+  it('uses the copy in post-types/ and reports templates outside it', () => {
+    write('src/app/single.tsx');
+    write('src/app/single-project.tsx');
+    write('src/app/archive-project.tsx');
+    write('src/app/post-types/single-project.tsx');
+    expect(discoverReactTemplates(root).roots).toEqual(['archive-project.tsx', 'single.tsx', 'post-types/single-project.tsx']);
+    const warnings = postTypeTemplateWarnings(root);
+    expect(warnings.map((w) => [w.code, w.details[0]])).toEqual([
+      ['duplicate-post-type-template', 'src/app/single-project.tsx'],
+      ['misplaced-post-type-template', 'src/app/archive-project.tsx'],
+    ]);
+  });
+
+  it('move:post-types moves templates and updates every import', () => {
+    write('src/app/single.tsx');
+    write('src/components/card.tsx');
+    write(
+      'src/app/single-project.tsx',
+      `import Card from '../components/card';\nimport Page from "./page";\nimport Archive from './archive-project';\nimport { useWpTitle } from '@forgewp/react';\nconst icons = import.meta.glob('./icons/*.svg');\nconst label = './page';\nexport default Page;\n`,
+    );
+    write('src/app/archive-project.tsx');
+    write(
+      'src/app/routes.tsx',
+      `import SingleProject from "./single-project";\nimport Archive from '@/app/archive-project.tsx';\nconst Lazy = () => import('./single-project');\nexport default SingleProject;\n`,
+    );
+
+    const run = forgewp('move:post-types');
+    expect(run.status, run.output).toBe(0);
+    expect(existsSync(file('src/app/single-project.tsx'))).toBe(false);
+    expect(existsSync(file('src/app/single.tsx'))).toBe(true);
+    expect(read('src/app/post-types/single-project.tsx')).toBe(
+      `import Card from '../../components/card';\nimport Page from "../page";\nimport Archive from './archive-project';\nimport { useWpTitle } from '@forgewp/react';\nconst icons = import.meta.glob('../icons/*.svg');\nconst label = './page';\nexport default Page;\n`,
+    );
+    expect(read('src/app/routes.tsx')).toBe(
+      `import SingleProject from "./post-types/single-project";\nimport Archive from '@/app/post-types/archive-project.tsx';\nconst Lazy = () => import('./post-types/single-project');\nexport default SingleProject;\n`,
+    );
+    expect(postTypeTemplateWarnings(root)).toEqual([]);
+    expect(forgewp('move:post-types').output).toContain('Nothing to move');
+  });
+
+  it('move:post-types changes nothing when a file cannot be parsed', () => {
+    write('src/app/single-project.tsx');
+    write('src/app/routes.tsx', 'import S from "./single-project"; <<<<');
+    expect(() => movePostTypeTemplates(root)).toThrow('Nothing was moved');
+    expect(existsSync(file('src/app/single-project.tsx'))).toBe(true);
+  });
+
+  it('move:post-types never replaces a file in the folder', () => {
+    write('src/app/single-project.tsx', '// old\n');
+    write('src/app/post-types/single-project.tsx', '// new\n');
+    expect(movePostTypeTemplates(root)).toEqual({ moved: [], skipped: ['src/app/single-project.tsx'], updated: [] });
+    expect(read('src/app/post-types/single-project.tsx')).toBe('// new\n');
   });
 });
 

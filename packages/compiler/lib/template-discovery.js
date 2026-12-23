@@ -2,11 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseSource } from './blocks/ast-parser.js';
 
+/** Folder in src/app for the single and archive templates of custom post types. */
+export const POST_TYPE_DIR = 'post-types';
+
+/**
+ * `roots` are WordPress hierarchy templates, relative to src/app: files directly
+ * in src/app, and single-<type> / archive-<type> files in POST_TYPE_DIR. When a
+ * template exists in both places, the one in POST_TYPE_DIR is used.
+ */
 export function discoverReactTemplates(themeRoot) {
   const app = path.join(themeRoot, 'src/app');
   const pagesDir = path.join(app, 'pages');
   const files = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.tsx') && fs.statSync(path.join(dir, name)).isFile()).sort() : [];
-  const roots = files(app).filter((name) => /^(?:single|archive|taxonomy)(?:-.+)?\.tsx$|^404\.tsx$/.test(name));
+  const postTypeFiles = files(path.join(app, POST_TYPE_DIR)).filter((name) => /^(?:single|archive)-.+\.tsx$/.test(name));
+  const roots = [
+    ...files(app).filter((name) => /^(?:single|archive|taxonomy)(?:-.+)?\.tsx$|^404\.tsx$/.test(name) && !postTypeFiles.includes(name)),
+    ...postTypeFiles.map((name) => `${POST_TYPE_DIR}/${name}`),
+  ];
   const pages = files(pagesDir).filter((name) => !/^placeholder\.tsx$/i.test(name));
   const importers = new Map(pages.map((name) => [name, []]));
   for (const file of [...roots.map((name) => path.join(app, name)), ...pages.map((name) => path.join(pagesDir, name))]) {

@@ -871,7 +871,7 @@ if (existsSync(appDir)) {
   const files = templateDiscovery.roots;
   for (const file of files) {
     if (file.endsWith('.tsx')) {
-      const name = file.replace('.tsx', '');
+      const name = path.basename(file, '.tsx');
       const isWpTemplate =
         name === 'single' ||
         name === 'archive' ||

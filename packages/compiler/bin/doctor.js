@@ -18,7 +18,7 @@ import {
   evaluateTargetCompatibility,
   writeRouteCapabilityManifest,
 } from "../lib/route-manifest.js";
-import { describeUnmatchedTemplates, findUnmatchedPostTypeTemplates } from "../lib/post-types.js";
+import { postTypeTemplateWarnings } from "../lib/post-types.js";
 import { createUi, formatDuration } from "../lib/terminal-ui.js";
 
 const ui = createUi();
@@ -222,16 +222,14 @@ runCheck("Mock Database Schema Integration", () => {
   return null;
 });
 
-// 3.5 Single and archive templates without a post type
+// 3.5 Single and archive templates: missing post type, wrong folder, duplicates
 runCheck("Post Type Templates", () => {
   // A decoupled Next.js app serves its own routes, so WordPress templates don't apply.
   const decoupled = cliOptions.target === "decoupled" || process.env.FORGEWP_DEPLOYMENT_MODE === "decoupled";
   if (frameworkAdapter === "nextjs" && decoupled) return null;
-  const config = loadedConfig || {};
-  const templates = findUnmatchedPostTypeTemplates(projectRoot, config);
-  if (templates.length === 0) return null;
-  for (const line of describeUnmatchedTemplates(templates, config)) console.log(line);
-  return `WordPress will not use ${templates.length === 1 ? "this template" : `these ${templates.length} templates`}.`;
+  const warnings = postTypeTemplateWarnings(projectRoot, loadedConfig || {});
+  for (const { details } of warnings) for (const line of details) console.log(line);
+  return warnings.map(({ message }) => message).join(" ") || null;
 });
 
 // 4. System Files Integrity Check
