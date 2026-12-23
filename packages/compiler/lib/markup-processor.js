@@ -65,9 +65,11 @@ export function processMarkup(
     '<?php the_permalink(); ?>',
   );
 
+  // Plain text, not the_excerpt(): that prints its own <p>, and a <p> inside
+  // the usual <p className="…">{excerpt}</p> closes the styled one early.
   processed = processed.replace(
     /__FORGEWP_THE_EXCERPT__/g,
-    '<?php the_excerpt(); ?>',
+    "<?php echo esc_html( html_entity_decode( wp_strip_all_tags( get_the_excerpt() ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ); ?>",
   );
 
   processed = processed.replace(
