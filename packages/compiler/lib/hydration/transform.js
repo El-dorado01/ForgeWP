@@ -66,7 +66,7 @@ export function transformThemeFile(code, id, themeRoot) {
   const layoutProviders = themeRoot ? scanAppProviders(themeRoot) : [];
 
   // 2. Process automatic island detection and provider wrapping
-  if (!ts || !normalizedPath.endsWith('.tsx') || normalizedPath.includes('node_modules')) {
+  if (!ts || !/\.[jt]sx$/.test(normalizedPath) || normalizedPath.includes('node_modules')) {
     return transformedCode;
   }
 

@@ -24,6 +24,12 @@ describe('synthesizeNamedExportsFromDefault (Vite-compatible SSR interop)', () =
     expect(patched).toContain('export { Plugin };');
   });
 
+  it('ignores exports in comments', () => {
+    const source =
+      '/**\n * export default config;\n */\n// export default other;\nexport function wrap() {}\nexport default wrap;\n';
+    expect(synthesizeNamedExportsFromDefault(source)).toBeNull();
+  });
+
   it('does not duplicate an existing named export', () => {
     const source =
       'function Observer() {}\nexport { Observer as default, Observer };\n';

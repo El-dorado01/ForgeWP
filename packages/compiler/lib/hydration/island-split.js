@@ -96,7 +96,7 @@ function collectCandidateFiles(themeRoot) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full);
-      } else if (entry.name.endsWith('.tsx')) {
+      } else if (/\.[jt]sx$/.test(entry.name)) {
         files.push(full);
       }
     }

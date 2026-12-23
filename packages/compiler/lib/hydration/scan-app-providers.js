@@ -8,7 +8,7 @@ function toKebabName(exportName) {
 }
 
 /**
- * Walks `src/app/layout.tsx` (and `src/app/layout.ts`) for theme-local
+ * Walks `src/app/layout.tsx` (or `.ts`, `.jsx`, `.js`) for theme-local
  * `*Provider` components that wrap `{children}`. Returned in nest order
  * (outermost first) so the hydrator can rebuild the same provider tree
  * around every island. Not an island list — providers must not become

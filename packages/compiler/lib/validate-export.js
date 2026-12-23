@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { scanForHydrationIslands } from './hydration/index.js';
+import { isIslandSource } from './hydration/resolve-island-chunk.js';
 import { loadFrameworkAdapter } from './framework-adapter.js';
 import { resolveStaticPageRoute } from './render-static.js';
 
@@ -150,10 +151,7 @@ export async function validateExport({ themeRoot, outDir, assets, config, strict
             // (hashes contain "-" too), so hyphenated islands failed validation.
             value.name === island ||
             key === island ||
-            key.endsWith(`/${pascalName}.tsx`) ||
-            key.endsWith(`/${pascalName}.ts`) ||
-            key.endsWith(`/${island}.tsx`) ||
-            key.endsWith(`/${island}.ts`) ||
+            isIslandSource(key, pascalName, island) ||
             cleanName === island ||
             cleanName === pascalName.toLowerCase()
           ) {

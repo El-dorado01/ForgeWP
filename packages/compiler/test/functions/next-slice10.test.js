@@ -17,7 +17,7 @@ import {
   loadFrameworkAdapter,
   resolveFrameworkAdapter,
 } from '../../lib/index.js';
-import { withForgeWP } from '../../../react/src/next.ts';
+import { withForgeWP } from '../../../react/src/next.js';
 import { withForgeWP as withForgeWPFromConfig } from '../../../react/src/config.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

@@ -322,7 +322,7 @@ export function lintFormsUsage(themeRoot, config) {
         if (!skipDirs.has(entry.name)) walk(path.join(dir, entry.name));
         continue;
       }
-      if (!/\.(tsx|ts)$/.test(entry.name)) continue;
+      if (!/\.[jt]sx?$/.test(entry.name)) continue;
 
       const filePath = path.join(dir, entry.name);
       if (seenFiles.has(filePath)) continue;

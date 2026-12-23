@@ -17,6 +17,7 @@ import {
   scanAppProviders,
 } from './hydration/index.js';
 import { loadFrameworkAdapter } from './framework-adapter.js';
+import { findDataModule, resolveComponentFile } from './project-language.js';
 import {
   analyzeHydrationIslands,
   printDiagnosticsReport,
@@ -278,7 +279,7 @@ export async function generateTheme({
   // Menu + routes.tsx paths that have no compiled template still need a WP page,
   // or redirect_canonical will steal similar CPT slugs (about → about-a-chair).
   let routesSource = '';
-  const routesPath = path.join(themeRoot, 'src', 'app', 'routes.tsx');
+  const routesPath = resolveComponentFile(path.join(themeRoot, 'src', 'app', 'routes'));
   if (existsSync(routesPath)) {
     try {
       routesSource = readFileSync(routesPath, 'utf8');
@@ -3028,8 +3029,8 @@ function scanForQueries(themeRoot) {
 }
 
 function scanForWpOptions(themeRoot) {
-  const optionsPath = path.join(themeRoot, 'cms', 'site-options.ts');
-  if (!existsSync(optionsPath)) return [];
+  const optionsPath = findDataModule(path.join(themeRoot, 'cms', 'site-options'));
+  if (!optionsPath) return [];
 
   // WordPress core options that are already managed in wp-admin Settings pages —
   // exclude them from the auto-generated Theme Options page.

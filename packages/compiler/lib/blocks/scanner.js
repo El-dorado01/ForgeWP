@@ -331,18 +331,14 @@ export function scanAndGenerateBlocks(themeRoot, options = {}) {
         // Check if handcrafted block exists (escape hatch)
         const handcraftedFile = path.join(
           handcraftedDir,
-          `${compName}Block.tsx`,
+          `${compName}Block`,
         );
-        const handcraftedFileAlt = path.join(handcraftedDir, `${compName}.tsx`);
-        const handcraftedFileFolder = path.join(
-          handcraftedDir,
-          compName,
-          'index.tsx',
-        );
+        const handcraftedFileAlt = path.join(handcraftedDir, compName);
+        const handcraftedFileFolder = path.join(handcraftedDir, compName, 'index');
         if (
-          existsSync(handcraftedFile) ||
-          existsSync(handcraftedFileAlt) ||
-          existsSync(handcraftedFileFolder)
+          [handcraftedFile, handcraftedFileAlt, handcraftedFileFolder].some(
+            (base) => existsSync(`${base}.tsx`) || existsSync(`${base}.jsx`),
+          )
         ) {
           continue;
         }
@@ -906,13 +902,10 @@ export function loadPageEditableSchema(themeRoot, fromSlug, meta = {}) {
   if (!themeRoot || !fromSlug) return null;
   const slug = normalizeEditableSlug(fromSlug);
   const candidates = [
-    path.join(themeRoot, 'cms', 'editables', `${slug}.ts`),
-    path.join(themeRoot, 'cms', 'editables', `${slug}.tsx`),
-    path.join(themeRoot, 'src', 'cms', 'editables', `${slug}.ts`),
-    path.join(themeRoot, 'src', 'cms', 'editables', `${slug}.tsx`),
-    path.join(themeRoot, 'src', 'editables', `${slug}.ts`),
-    path.join(themeRoot, 'src', 'editables', `${slug}.tsx`),
-  ];
+    path.join(themeRoot, 'cms', 'editables'),
+    path.join(themeRoot, 'src', 'cms', 'editables'),
+    path.join(themeRoot, 'src', 'editables'),
+  ].flatMap((dir) => ['.ts', '.tsx', '.js', '.jsx'].map((ext) => path.join(dir, `${slug}${ext}`)));
   for (const p of candidates) {
     if (!existsSync(p)) continue;
     const code = readFileSync(p, 'utf8');
@@ -1296,10 +1289,9 @@ function parseComposedPageEditableSchema(code, pagePath) {
   const composed = {};
   for (const entry of sections) {
     if (!entry || typeof entry.section !== 'string') continue;
-    const candidates = [
-      path.join(sectionsDir, `${entry.section}.ts`),
-      path.join(sectionsDir, `${entry.section}.tsx`),
-    ];
+    const candidates = ['.ts', '.tsx', '.js', '.jsx'].map((ext) =>
+      path.join(sectionsDir, `${entry.section}${ext}`),
+    );
     const sectionPath = candidates.find((candidate) => existsSync(candidate));
     if (!sectionPath) continue;
     const sectionSchema = parseDefineEditable(

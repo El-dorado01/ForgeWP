@@ -3,6 +3,7 @@ import path from 'node:path';
 import { loadConfig } from './load-config.js';
 import { buildFormsPreviewData, formsPreviewScript } from './forms-preview.js';
 import { buildDevPresets, devPresetsScript } from './dev-presets.js';
+import { findDataModule, findWpConfigPath, WP_CONFIG_CANDIDATES } from './project-language.js';
 
 /**
  * ForgeWP Vite Virtual Plugin
@@ -24,8 +25,7 @@ export function forgewpVirtualPlugin(options = {}) {
   let authPreview = {};
   let devPresets = buildDevPresets({});
   async function refreshForms() {
-    const configPath = path.join(projectRoot, 'wp.config.ts');
-    const config = fs.existsSync(configPath) ? await loadConfig(projectRoot) : {};
+    const config = findWpConfigPath(projectRoot) ? await loadConfig(projectRoot) : {};
     formPreview = buildFormsPreviewData(config);
     devPresets = buildDevPresets(config);
     const auth = config.auth || {};
@@ -33,7 +33,7 @@ export function forgewpVirtualPlugin(options = {}) {
   }
   const isFormSource = (file) => {
     const relative = path.relative(projectRoot, file).replaceAll('\\', '/');
-    return relative === 'wp.config.ts' || (relative.startsWith('cms/mail/') && relative.endsWith('.json')) || (relative.startsWith('cms/forms/') && /\.[jt]sx?$/.test(relative));
+    return WP_CONFIG_CANDIDATES.includes(relative) || (relative.startsWith('cms/mail/') && relative.endsWith('.json')) || (relative.startsWith('cms/forms/') && /\.[jt]sx?$/.test(relative));
   };
   function reloadForms(server) {
     const module = server.moduleGraph.getModuleById(RESOLVED_RUNTIME_ID);
@@ -62,7 +62,7 @@ export function forgewpVirtualPlugin(options = {}) {
     async buildStart() {
       if (!development) return;
       await refreshForms();
-      this.addWatchFile?.(path.join(projectRoot, 'wp.config.ts'));
+      this.addWatchFile?.(findWpConfigPath(projectRoot)?.path || path.join(projectRoot, 'wp.config.ts'));
     },
     configureServer(server) {
       if (typeof server?.middlewares?.use === 'function') {
@@ -215,12 +215,9 @@ export function forgewpVirtualPlugin(options = {}) {
           `const _u = (m, ...ks) => { const o = Object(m); for (const k of ks) if (o[k] !== undefined) return o[k]; return m; };`,
         ];
 
-        const findCmsModule = (baseName, exts = ['.ts', '.mjs', '.js']) => {
-          for (const ext of exts) {
-            const full = path.join(cmsDir, `${baseName}${ext}`);
-            if (fs.existsSync(full)) return `/cms/${baseName}${ext}`;
-          }
-          return null;
+        const findCmsModule = (baseName) => {
+          const file = findDataModule(path.join(cmsDir, baseName));
+          return file ? `/cms/${path.basename(file)}` : null;
         };
 
         // 1. Mock Data / Posts
@@ -276,13 +273,12 @@ export function forgewpVirtualPlugin(options = {}) {
 
         // 4. Products (WooCommerce)
         if (hasWooCommerce) {
-          const prodTs = path.join(cmsDir, 'products.ts');
+          const prodMod = findCmsModule('products');
           const prodJson = path.join(cmsDir, 'products.json');
-          if (fs.existsSync(prodTs) || fs.existsSync(prodJson)) {
-            const isTs = fs.existsSync(prodTs);
-            const importPath = isTs ? '/cms/products.ts' : '/cms/products.json';
+          if (prodMod || fs.existsSync(prodJson)) {
+            const importPath = prodMod || '/cms/products.json';
             imports.push(
-              isTs
+              prodMod
                 ? `import * as rawProductsData from '${importPath}';`
                 : `import rawProductsData from '${importPath}';`,
             );
@@ -301,13 +297,12 @@ export function forgewpVirtualPlugin(options = {}) {
 
         // 5. Auth (Users, Roles, Sessions)
         if (hasAuth) {
-          const usersTs = path.join(cmsDir, 'users.ts');
+          const usersMod = findCmsModule('users');
           const usersJson = path.join(cmsDir, 'users.json');
-          if (fs.existsSync(usersTs) || fs.existsSync(usersJson)) {
-            const isTs = fs.existsSync(usersTs);
-            const importPath = isTs ? '/cms/users.ts' : '/cms/users.json';
+          if (usersMod || fs.existsSync(usersJson)) {
+            const importPath = usersMod || '/cms/users.json';
             imports.push(
-              isTs
+              usersMod
                 ? `import * as rawUsersData from '${importPath}';`
                 : `import rawUsersData from '${importPath}';`,
             );
@@ -318,13 +313,12 @@ export function forgewpVirtualPlugin(options = {}) {
             unwrapLogic.push(`const usersData = [];`);
           }
 
-          const rolesTs = path.join(cmsDir, 'roles.ts');
+          const rolesMod = findCmsModule('roles');
           const rolesJson = path.join(cmsDir, 'roles.json');
-          if (fs.existsSync(rolesTs) || fs.existsSync(rolesJson)) {
-            const isTs = fs.existsSync(rolesTs);
-            const importPath = isTs ? '/cms/roles.ts' : '/cms/roles.json';
+          if (rolesMod || fs.existsSync(rolesJson)) {
+            const importPath = rolesMod || '/cms/roles.json';
             imports.push(
-              isTs
+              rolesMod
                 ? `import * as rawRolesData from '${importPath}';`
                 : `import rawRolesData from '${importPath}';`,
             );

@@ -13,13 +13,13 @@ export const POST_TYPE_DIR = 'cpts';
 export function discoverReactTemplates(themeRoot) {
   const app = path.join(themeRoot, 'src/app');
   const pagesDir = path.join(app, 'pages');
-  const files = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.tsx') && fs.statSync(path.join(dir, name)).isFile()).sort() : [];
-  const postTypeFiles = files(path.join(app, POST_TYPE_DIR)).filter((name) => /^(?:single|archive)-.+\.tsx$/.test(name));
+  const files = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => /\.[jt]sx$/.test(name) && fs.statSync(path.join(dir, name)).isFile()).sort() : [];
+  const postTypeFiles = files(path.join(app, POST_TYPE_DIR)).filter((name) => /^(?:single|archive)-.+\.[jt]sx$/.test(name));
   const roots = [
-    ...files(app).filter((name) => /^(?:single|archive|taxonomy)(?:-.+)?\.tsx$|^404\.tsx$/.test(name) && !postTypeFiles.includes(name)),
+    ...files(app).filter((name) => /^(?:single|archive|taxonomy)(?:-.+)?\.[jt]sx$|^404\.[jt]sx$/.test(name) && !postTypeFiles.includes(name)),
     ...postTypeFiles.map((name) => `${POST_TYPE_DIR}/${name}`),
   ];
-  const pages = files(pagesDir).filter((name) => !/^placeholder\.tsx$/i.test(name));
+  const pages = files(pagesDir).filter((name) => !/^placeholder\.[jt]sx$/i.test(name));
   const importers = new Map(pages.map((name) => [name, []]));
   for (const file of [...roots.map((name) => path.join(app, name)), ...pages.map((name) => path.join(pagesDir, name))]) {
     let ast;
@@ -29,7 +29,7 @@ export function discoverReactTemplates(themeRoot) {
       if (node.specifiers.length && node.specifiers.every((specifier) => specifier.importKind === 'type')) continue;
       const imported = path.resolve(path.dirname(file), node.source.value).replace(/\.(?:js|jsx|ts|tsx)$/, '');
       for (const name of pages) {
-        if (imported === path.join(pagesDir, name).replace(/\.tsx$/, '') && path.join(pagesDir, name) !== file) {
+        if (imported === path.join(pagesDir, name).replace(/\.[jt]sx$/, '') && path.join(pagesDir, name) !== file) {
           importers.get(name).push(path.relative(themeRoot, file).replaceAll('\\', '/'));
         }
       }
@@ -43,7 +43,7 @@ export function resolvePageTemplateIntent(pageFile, config = {}) {
     throw new Error('pageConfig.exportTemplate must be a boolean');
   }
   if (config.exportTemplate === false) return { kind: 'component' };
-  const slug = pageFile.replace(/\.tsx$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+  const slug = pageFile.replace(/\.[jt]sx$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
   const single = slug === 'product' || slug.startsWith('single-') || Boolean(config.postType);
   const singleSlug = config.postType || (slug.startsWith('single-') ? slug.slice(7) : slug);
   if (single && (typeof singleSlug !== 'string' || !/^[a-z0-9_-]{1,20}$/.test(singleSlug))) {

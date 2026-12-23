@@ -9,6 +9,7 @@ import {
 import { getComponentRootClassName } from './root-class-extractor.js';
 import { tryParseSource } from '../blocks/ast-parser.js';
 import { POST_TYPE_DIR } from '../template-discovery.js';
+import { COMPONENT_EXTENSIONS, findFileWithExtensions, isSourceFile } from '../project-language.js';
 
 /**
  * `content` with every comment replaced by spaces (newlines kept, so offsets
@@ -81,12 +82,7 @@ export function findComponentPath(themeRoot, kebabName) {
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join('');
 
-  const candidates = [
-    `${pascalName}.tsx`,
-    `${pascalName}.ts`,
-    `${kebabName}.tsx`,
-    `${kebabName}.ts`,
-  ];
+  const candidates = [pascalName, kebabName].flatMap((name) => COMPONENT_EXTENSIONS.map((ext) => `${name}${ext}`));
 
   const cleanKebab = kebabName.replace(/[-_]/g, '').toLowerCase();
   const fileExtRegex = /\.(tsx|ts|jsx|js)$/;
@@ -132,10 +128,8 @@ export function findComponentPath(themeRoot, kebabName) {
     kebabName === 'single' ||
     kebabName === 'archive'
   ) {
-    const pagePath = path.join(appDir, `${kebabName}.tsx`);
-    if (existsSync(pagePath)) return pagePath;
-    const tsPath = path.join(appDir, `${kebabName}.ts`);
-    if (existsSync(tsPath)) return tsPath;
+    const pagePath = findFileWithExtensions(path.join(appDir, kebabName), COMPONENT_EXTENSIONS);
+    if (pagePath) return pagePath;
   }
 
   searchRecursive(appDir);
@@ -155,7 +149,7 @@ export function findComponentPath(themeRoot, kebabName) {
           searchNamedExports(fullPath);
         } else if (
           item.isFile() &&
-          (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
+          isSourceFile(item.name)
         ) {
           try {
             const content = readFileSync(fullPath, 'utf8');
@@ -213,7 +207,7 @@ export function scanForHydrationIslands(themeRoot) {
           collectFilesRecursive(fullPath);
         } else if (
           item.isFile() &&
-          (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
+          isSourceFile(item.name)
         ) {
           filesToScan.push(fullPath);
         }
@@ -282,7 +276,7 @@ export function scanForHydrationIslands(themeRoot) {
           scanComponentsRecursive(fullPath);
         } else if (
           item.isFile() &&
-          (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
+          isSourceFile(item.name)
         ) {
           try {
             for (const exportName of getInteractiveExportNames(fullPath, {
@@ -343,7 +337,7 @@ export function scanForHydrationIslands(themeRoot) {
         for (const item of items) {
           if (
             item.isFile() &&
-            (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
+            isSourceFile(item.name)
           ) {
             const fullPath = path.join(pDir, item.name);
             if (isComponentInteractive(fullPath) || hasContentOverride(fullPath)) {
@@ -409,7 +403,7 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
           collectFilesRecursive(fullPath);
         } else if (
           item.isFile() &&
-          (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
+          isSourceFile(item.name)
         ) {
           filesToScan.push(fullPath);
         }
@@ -513,7 +507,7 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
           scanComponentsRecursive(fullPath);
         } else if (
           item.isFile() &&
-          (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
+          isSourceFile(item.name)
         ) {
           try {
             for (const exportName of getInteractiveExportNames(fullPath, {
@@ -580,7 +574,7 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
         for (const item of items) {
           if (
             item.isFile() &&
-            (item.name.endsWith('.tsx') || item.name.endsWith('.ts'))
+            isSourceFile(item.name)
           ) {
             const fullPath = path.join(pDir, item.name);
             if (isComponentInteractive(fullPath) || hasContentOverride(fullPath)) {

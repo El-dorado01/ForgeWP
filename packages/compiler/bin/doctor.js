@@ -11,6 +11,7 @@ import { loadFrameworkAdapter } from "../lib/framework-adapter.js";
 import { diagnoseNextNativeCompatibility } from "../lib/next-adapter.js";
 import { findWpConfigPath } from "../lib/project-language.js";
 import { scanForHydrationIslands, runStaticLintChecks } from "../lib/hydration/index.js";
+import { isIslandSource } from "../lib/hydration/resolve-island-chunk.js";
 import { analyzeHydrationIslands, printDiagnosticsReport } from "../lib/diagnostics.js";
 import {
   VALID_DOCTOR_TARGETS,
@@ -374,10 +375,7 @@ runCheck("Selective Hydration Islands Diagnostics", () => {
       const fileBasename = path.basename(value.file || '');
       const cleanName = fileBasename.replace(/-[A-Za-z0-9_-]+\.js$/, '');
       if (
-        key.endsWith(`/${pascalName}.tsx`) ||
-        key.endsWith(`/${pascalName}.ts`) ||
-        key.endsWith(`/${island}.tsx`) ||
-        key.endsWith(`/${island}.ts`) ||
+        isIslandSource(key, pascalName, island) ||
         cleanName === island ||
         cleanName === pascalName.toLowerCase()
       ) {

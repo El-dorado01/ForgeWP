@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { addComponent } from "../lib/add-component.js";
-import { findWpConfigPath } from "../lib/project-language.js";
+import { findDataModule, findWpConfigPath } from "../lib/project-language.js";
 
 const ui = createUi();
 const { c } = ui;
@@ -124,9 +124,9 @@ if (type === "ecommerce") {
 }
 
 function seedEcommerceData() {
-  const productsTsPath = path.join(wpDir, "products.ts");
-  if (existsSync(productsTsPath)) {
-    console.warn(`\n${ui.warn("E-commerce mock data already exists", "cms/products.ts")}`);
+  const productsModule = findDataModule(path.join(wpDir, "products"));
+  if (productsModule) {
+    console.warn(`\n${ui.warn("E-commerce mock data already exists", `cms/${path.basename(productsModule)}`)}`);
     console.log(`${ui.detail("Open the file to view or edit the products.")}\n`);
     return;
   }
@@ -372,10 +372,8 @@ if (type === "auth") {
   const usersPath = path.join(wpDir, "users.json");
   const rolesPath = path.join(wpDir, "roles.json");
   const sessionsPath = path.join(wpDir, "sessions.json");
-  const usersTsPath = path.join(wpDir, "users.ts");
-  const rolesTsPath = path.join(wpDir, "roles.ts");
-  const hasUsers = existsSync(usersPath) || existsSync(usersTsPath);
-  const hasRoles = existsSync(rolesPath) || existsSync(rolesTsPath);
+  const hasUsers = existsSync(usersPath) || Boolean(findDataModule(path.join(wpDir, "users")));
+  const hasRoles = existsSync(rolesPath) || Boolean(findDataModule(path.join(wpDir, "roles")));
 
   // 1. Seed JSON files (skip when the typed .ts source already exists)
   if (!hasUsers || !hasRoles || !existsSync(sessionsPath)) {
@@ -466,8 +464,8 @@ if (type === "auth") {
   // Fallback: If any required UI component is missing, pull via shadcn add
   let projectStyle = "shadcn";
   try {
-    const wpConfigPath = path.join(projectRoot, "wp.config.ts");
-    if (existsSync(wpConfigPath)) {
+    const wpConfigPath = findWpConfigPath(projectRoot)?.path;
+    if (wpConfigPath) {
       const content = readFileSync(wpConfigPath, "utf8");
       const styleMatch = content.match(/style:\s*['"](forgewp|shadcn)['"]/);
       if (styleMatch && styleMatch[1]) {

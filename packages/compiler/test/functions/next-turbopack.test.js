@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { exportTheme } from '../../lib/export-theme.js';
-import { withForgeWP } from '../../../react/src/next.ts';
+import { withForgeWP } from '../../../react/src/next.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../../..');
