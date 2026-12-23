@@ -99,7 +99,7 @@ function pagesSinglePostType(name, source) {
 }
 
 /**
- * React/Vite: single-<type> and archive-<type> files in src/app/post-types or
+ * React/Vite: single-<type> and archive-<type> files in src/app/cpts or
  * directly in src/app, plus src/app/pages files that export as a single template (SingleProject.tsx, pageConfig.postType).
  * @returns {{ file: string, kind: 'single' | 'archive', postType: string }[]}
  */
@@ -205,7 +205,7 @@ export function postTypeTemplateWarnings(themeRoot, config = {}) {
     warnings.push({
       code: 'misplaced-post-type-template',
       message: `${count(movable.length, 'post type template')} outside ${folder}/. The export still works.`,
-      details: [...movable, 'Run "pnpm forgewp move:post-types" to move them and update their imports.'],
+      details: [...movable, 'Run "pnpm forgewp move:cpts" to move them and update their imports.'],
     });
   }
   return warnings;

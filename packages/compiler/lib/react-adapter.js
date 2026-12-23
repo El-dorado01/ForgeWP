@@ -2065,7 +2065,7 @@ ${fieldMarkup}
   console.log(`${ui.hint('Use', ui.command(`import ${componentName} from "@/components/forms/${componentName}";`))}\n`);
 }
 
-/** `make:single` and `make:post-type`: src/app/post-types/single-<type> plus its preview route. */
+/** `make:single` and `make:post-type`: src/app/cpts/single-<type> plus its preview route. */
 export function onMakeSingle(themeRoot, { postType, samplePost }) {
   return scaffoldReactSingle(themeRoot, { postType, samplePost });
 }

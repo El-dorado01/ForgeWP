@@ -331,7 +331,7 @@ export default defineBlock({
 
     for (const rel of [
       'src/app/pages/AboutPage.jsx',
-      'src/app/post-types/single-project.jsx',
+      'src/app/cpts/single-project.jsx',
       'src/app/routes.jsx',
     ]) {
       const abs = path.join(tmpRoot, rel);
@@ -340,7 +340,7 @@ export default defineBlock({
     }
     const updatedRoutes = fs.readFileSync(path.join(tmpRoot, 'src', 'app', 'routes.jsx'), 'utf8');
     expect(updatedRoutes).toContain('import { AboutPage } from "./pages/AboutPage";');
-    expect(updatedRoutes).toContain('import SingleProject from "./post-types/single-project";');
+    expect(updatedRoutes).toContain('import SingleProject from "./cpts/single-project";');
     expect(updatedRoutes).toContain('<Route path="/about" component={AboutPage} />');
     expect(updatedRoutes).toContain('<Route path="/project/:id">');
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 
 import { loadConfig } from '../lib/load-config.js';
-import { movePostTypeTemplates } from '../lib/move-post-types.js';
+import { movePostTypeTemplates } from '../lib/move-cpts.js';
 import { POST_TYPE_DIR } from '../lib/template-discovery.js';
 import { createUi } from '../lib/terminal-ui.js';
 
 const ui = createUi();
 const projectRoot = process.cwd();
 
-console.log(ui.header('move:post-types', `single and archive templates into src/app/${POST_TYPE_DIR}`));
+console.log(ui.header('move:cpts', `single and archive templates into src/app/${POST_TYPE_DIR}`));
 
 try {
   let config = {};
@@ -31,6 +31,6 @@ try {
   if (moved.length === 0 && skipped.length === 0) console.log(ui.info('Nothing to move', 'every template is in its place'));
   console.log('');
 } catch (err) {
-  console.error(ui.errorBlock('move:post-types failed', err.message));
+  console.error(ui.errorBlock('move:cpts failed', err.message));
   process.exit(1);
 }

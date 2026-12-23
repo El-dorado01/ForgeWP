@@ -3,7 +3,7 @@ import path from 'node:path';
 import { parseSource } from './blocks/ast-parser.js';
 
 /** Folder in src/app for the single and archive templates of custom post types. */
-export const POST_TYPE_DIR = 'post-types';
+export const POST_TYPE_DIR = 'cpts';
 
 /**
  * `roots` are WordPress hierarchy templates, relative to src/app: files directly
