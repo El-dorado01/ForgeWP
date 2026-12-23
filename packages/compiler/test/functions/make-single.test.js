@@ -133,6 +133,16 @@ describe('single pages in React/Vite projects', () => {
     expect(read('src/app/routes.tsx')).toBe(routes);
   });
 
+  it('make:single recognises a single template kept in src/app/pages', () => {
+    write('src/app/pages/ProjectView.tsx', "export const pageConfig = { postType: 'project' };\nexport function ProjectView() { return null; }\n");
+    expect(forgewp('make:single', 'project').output).toContain('Kept existing single page  src/app/pages/ProjectView.tsx');
+    expect(existsSync(file('src/app/single-project.tsx'))).toBe(false);
+
+    write('src/app/pages/SingleEvent.tsx');
+    write('src/app/pages/AboutUs.tsx');
+    expect(findUnmatchedPostTypeTemplates(root).map((t) => t.file)).toEqual(['src/app/pages/SingleEvent.tsx']);
+  });
+
   it('make:single refuses unknown and built-in post types', () => {
     const typo = forgewp('make:single', 'projects');
     expect(typo.status).toBe(1);

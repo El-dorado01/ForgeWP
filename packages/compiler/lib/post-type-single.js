@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tryParseSource } from './blocks/ast-parser.js';
+import { reactPostTypeTemplates } from './post-types.js';
 import { getProjectExtensions, writeScaffoldFile } from './project-language.js';
 
 const ROUTES_FILES = ['routes.tsx', 'routes.jsx', 'routes.ts', 'routes.js'];
@@ -129,12 +130,14 @@ function addPreviewRoute(themeRoot, postType, componentName) {
  */
 export function scaffoldReactSingle(themeRoot, { postType, samplePost, overwrite = false }) {
   const { jsxExt } = getProjectExtensions(themeRoot);
-  const appDir = path.join(themeRoot, 'src', 'app');
-  const existing = ['.tsx', '.jsx'].find((ext) => existsSync(path.join(appDir, `single-${postType}${ext}`)));
-  const file = `src/app/single-${postType}${existing || jsxExt}`;
-  if (existing && !overwrite) return { status: 'exists', file };
+  const existing = reactPostTypeTemplates(themeRoot).find(
+    (template) => template.kind === 'single' && template.postType === postType,
+  );
+  const file = existing?.file || `src/app/single-${postType}${jsxExt}`;
+  // Only a file this command wrote (src/app/single-<type>) can be reset.
+  if (existing && !(overwrite && file.startsWith('src/app/single-'))) return { status: 'exists', file };
 
-  mkdirSync(appDir, { recursive: true });
+  mkdirSync(path.join(themeRoot, 'src', 'app'), { recursive: true });
   const componentName = `Single${postTypePascalCase(postType)}`;
   const customField = Object.keys(samplePost?.customFields || {})[0];
   writeScaffoldFile(themeRoot, path.join(themeRoot, file), singleSource(postType, componentName, customField));

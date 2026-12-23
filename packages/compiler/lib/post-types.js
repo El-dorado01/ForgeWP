@@ -3,6 +3,7 @@ import path from 'node:path';
 import { closestMatch } from './closest-match.js';
 import { loadMockData } from './functions/seed-mock-data.js';
 import { discoverNextDynamicHierarchy } from './next-dynamic-routes.js';
+import { resolvePageTemplateIntent } from './template-discovery.js';
 
 /** cms/*.json files that hold something other than posts. */
 const NON_POST_JSON = new Set([
@@ -84,14 +85,41 @@ export function projectPostTypes(themeRoot, config = {}) {
   ];
 }
 
-/** React/Vite: src/app/single-<type> and archive-<type> files. */
-function reactPostTypeTemplates(themeRoot) {
+/** The post type a src/app/pages file is the single template of, or null. */
+function pagesSinglePostType(name, source) {
+  const pageConfig = /export\s+const\s+pageConfig\b[^=]*=\s*\{([\s\S]*?)\}/.exec(source)?.[1] || '';
+  const postType = /\bpostType\s*:\s*['"]([^'"]+)['"]/.exec(pageConfig)?.[1];
+  const exportTemplate = !/\bexportTemplate\s*:\s*false\b/.test(pageConfig);
+  try {
+    const intent = resolvePageTemplateIntent(name.replace(/\.jsx$/, '.tsx'), { postType, exportTemplate });
+    return intent.kind === 'single' ? intent.singleSlug : null;
+  } catch {
+    return null; // The export itself reports an invalid post type key.
+  }
+}
+
+/**
+ * React/Vite: src/app/single-<type> and archive-<type> files, plus src/app/pages
+ * files that export as a single template (SingleProject.tsx, pageConfig.postType).
+ * @returns {{ file: string, kind: 'single' | 'archive', postType: string }[]}
+ */
+export function reactPostTypeTemplates(themeRoot) {
+  const list = (dir) => (existsSync(dir) ? readdirSync(dir).filter((name) => /\.(?:tsx|jsx)$/.test(name)).sort() : []);
   const appDir = path.join(themeRoot, 'src', 'app');
-  if (!existsSync(appDir)) return [];
-  return readdirSync(appDir)
-    .map((name) => /^(single|archive)-(.+)\.(?:tsx|jsx)$/.exec(name))
-    .filter(Boolean)
-    .map(([name, kind, postType]) => ({ file: `src/app/${name}`, kind, postType }));
+  const pagesDir = path.join(appDir, 'pages');
+  return [
+    ...list(appDir)
+      .map((name) => /^(single|archive)-(.+)\.(?:tsx|jsx)$/.exec(name))
+      .filter(Boolean)
+      .map(([name, kind, postType]) => ({ file: `src/app/${name}`, kind, postType })),
+    ...list(pagesDir)
+      .map((name) => ({
+        file: `src/app/pages/${name}`,
+        kind: 'single',
+        postType: pagesSinglePostType(name, readFileSync(path.join(pagesDir, name), 'utf8')),
+      }))
+      .filter(({ postType }) => postType),
+  ];
 }
 
 /** Next.js: <base>/[slug]/page and <base>/page routes, by the post type they export for. */
