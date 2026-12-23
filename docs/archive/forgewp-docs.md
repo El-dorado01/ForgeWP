@@ -568,7 +568,7 @@ processed = processed.replace(
 
 ## 5. High-Level React Loop Abstractions
 
-Loops are traditionally painful in headless WordPress setups. ForgeWP turns them into intuitive React components `<WpLoop>` and `<WpQueryLoop>`.
+Loops are traditionally painful in headless WordPress setups. ForgeWP turns them into an intuitive React component, `<WpQueryLoop>`.
 
 ### Custom WP_Query Simulation
 When you use `<WpQueryLoop postType="project" postsPerPage={3}>` in your React code:

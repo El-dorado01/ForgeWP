@@ -82,7 +82,7 @@ function isI18nCompilePass(): boolean {
  * with the equivalent PHP function (e.g. useWpTitle() → get_the_title()).
  *
  * Rules:
- * - Always call these inside a WpQueryLoop or WpLoop block.
+ * - Always call these inside a WpQueryLoop block.
  * - Never call these at the top level of your app (no WpPostContext = empty strings).
  * - Do not wrap in conditionals — standard React rules of hooks apply.
  */

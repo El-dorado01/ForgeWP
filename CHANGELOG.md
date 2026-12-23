@@ -10,6 +10,14 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Removed
+
+- **Leftover `WpLoop` code** (`@forgewp/compiler`). `WpLoop` was only left in the old
+  `src/.forgewp/wordpress.tsx` template, which new projects don't get. `<WpQueryLoop>` is the one loop
+  component: with no props it shows blog posts, and in archive templates it uses the page's own query.
+  If an old project imports `WpLoop` from that file, replace it with `<WpQueryLoop>` before running
+  `forgewp sync:hooks`.
+
 ## 2026-12-23: compiler 0.6.14, react 0.6.8, create-forgewp 0.6.13 patch
 
 | Package | Version |
