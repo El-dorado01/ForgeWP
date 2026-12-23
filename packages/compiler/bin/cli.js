@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { blockAuthoringHelp } from '../lib/block-authoring-help.js';
 import { isSupportedNode, SUPPORTED_NODE_RANGE } from '../lib/node-runtime.js';
+import { closestMatch } from '../lib/closest-match.js';
 import { createUi } from '../lib/terminal-ui.js';
 
 const ui = createUi();
@@ -26,6 +27,7 @@ const subcommands = {
   'make:section': path.join(__dirname, 'make-section.js'),
   'make:shell': path.join(__dirname, 'make-shell.js'),
   'make:post-type': path.join(__dirname, 'make-post-type.js'),
+  'make:single': path.join(__dirname, 'make-single.js'),
   'make:loop': path.join(__dirname, 'make-loop.js'),
   'make:page': path.join(__dirname, 'make-page.js'),
   'make:island': path.join(__dirname, 'make-island.js'),
@@ -80,6 +82,8 @@ if (!targetScript) {
     command === 'make:post-type'
   ) {
     targetScript = subcommands['make:post-type'];
+  } else if (command === 'make-single' || command === 'single') {
+    targetScript = subcommands['make:single'];
   } else if (
     command === 'make-loop' ||
     command === 'loop' ||
@@ -136,7 +140,7 @@ if (!targetScript) {
 }
 
 if (!targetScript) {
-  const suggestion = closestCommand(command, Object.keys(subcommands));
+  const suggestion = closestMatch(command, Object.keys(subcommands));
   console.error(`\n${ui.error(`Unknown command: ${command}`)}`);
   if (suggestion) console.error(ui.detail(`Did you mean ${ui.command(`pnpm forgewp ${suggestion}`)}?`));
   console.error(`${ui.detail(`Run ${ui.command('pnpm forgewp --help')} to see every command.`)}\n`);
@@ -155,29 +159,6 @@ child.on('close', (code) => {
   process.exit(code ?? 0);
 });
 
-/** Nearest command by edit distance, or null when nothing is close. */
-function closestCommand(input, commands) {
-  const distance = (a, b) => {
-    const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-    for (let i = 1; i <= a.length; i += 1) {
-      let prev = row[0];
-      row[0] = i;
-      for (let j = 1; j <= b.length; j += 1) {
-        const tmp = row[j];
-        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-        prev = tmp;
-      }
-    }
-    return row[b.length];
-  };
-  let best = null;
-  for (const candidate of commands) {
-    const d = distance(input.toLowerCase(), candidate);
-    if (d <= Math.max(2, Math.floor(candidate.length / 3)) && (!best || d < best.d)) best = { candidate, d };
-  }
-  return best?.candidate ?? null;
-}
-
 function printHelp() {
   const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
   const groups = [
@@ -190,7 +171,8 @@ function printHelp() {
       ['make:page <Name>', 'WordPress page template'],
       ['make:island <Name>', 'Interactive hydration island'],
       ['make:loop <Name>', 'Post-type loop feed component'],
-      ['make:post-type <slug>', 'Custom post type with mock data'],
+      ['make:post-type <slug>', 'Custom post type with mock data and a single page (--no-single to skip)'],
+      ['make:single <post-type>', 'Page for one post of an existing custom post type'],
       ['make:editable <Name>', 'Editable content schema (cms/editables/)'],
       ['make:form <Name>', 'Native form plus starter component'],
       ['make:mail <name>', 'Plain-text email template (cms/mail/)'],

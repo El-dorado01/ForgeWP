@@ -332,7 +332,6 @@ export default defineBlock({
     for (const rel of [
       'src/app/pages/AboutPage.jsx',
       'src/app/single-project.jsx',
-      'src/app/pages/SingleProjectPage.jsx',
       'src/app/routes.jsx',
     ]) {
       const abs = path.join(tmpRoot, rel);
@@ -341,9 +340,9 @@ export default defineBlock({
     }
     const updatedRoutes = fs.readFileSync(path.join(tmpRoot, 'src', 'app', 'routes.jsx'), 'utf8');
     expect(updatedRoutes).toContain('import { AboutPage } from "./pages/AboutPage";');
-    expect(updatedRoutes).toContain('import { SingleProjectPage } from "./pages/SingleProjectPage";');
+    expect(updatedRoutes).toContain('import SingleProject from "./single-project";');
     expect(updatedRoutes).toContain('<Route path="/about" component={AboutPage} />');
-    expect(updatedRoutes).toContain('<Route path="/project/:id" component={SingleProjectPage} />');
+    expect(updatedRoutes).toContain('<Route path="/project/:id">');
 
     // Also verify onFresh restores pure .jsx routes, page, and welcome components without creating any .tsx files
     const freshLogs = [];

@@ -1,0 +1,238 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseSource } from '../../lib/blocks/ast-parser.js';
+import { loadMockData } from '../../lib/functions/seed-mock-data.js';
+import { findUnmatchedPostTypeTemplates, unmatchedTemplateWarning } from '../../lib/post-types.js';
+import { onSyncRoutes } from '../../lib/react-adapter.js';
+
+const cliBin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../bin/cli.js');
+
+const ROUTES = `import { Route, Switch } from "@forgewp/react";
+import * as HomePage from "./page";
+
+function withLayout(component: any) {
+  return component;
+}
+
+export default function AppRoutes() {
+  return (
+    <Switch>
+      <Route path="/" component={withLayout(HomePage)} />
+
+      {/* Fallback route */}
+      <Route component={withLayout(() => <p>404</p>)} />
+    </Switch>
+  );
+}
+`;
+const CONFIG = (extra = '') => `export default {
+  configVersion: 1,
+  name: 'Demo',
+  slug: 'demo',
+  version: '0.1.0',
+  description: 'demo',
+  textDomain: 'demo',
+  ${extra}
+};
+`;
+const MOCK = `export const mockData = {
+  post: [],
+  project: [{ id: 7, slug: 'alpha', title: 'Alpha', customFields: { client_name: 'Ada' } }],
+};
+export default mockData;
+`;
+
+let root;
+const file = (rel) => path.join(root, rel);
+const read = (rel) => readFileSync(file(rel), 'utf8');
+function write(rel, content = 'export default function Page() { return null; }\n') {
+  mkdirSync(path.dirname(file(rel)), { recursive: true });
+  writeFileSync(file(rel), content);
+}
+function forgewp(...args) {
+  const run = spawnSync(process.execPath, [cliBin, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1', FORGEWP_DEPLOYMENT_MODE: '' },
+  });
+  return { status: run.status, output: run.stdout + run.stderr };
+}
+function silently(fn) {
+  const { log } = console;
+  console.log = () => {};
+  try {
+    fn();
+  } finally {
+    console.log = log;
+  }
+}
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(os.tmpdir(), 'forgewp-single-'));
+  write('package.json', '{ "name": "demo", "type": "module" }');
+  write('tsconfig.json', '{}');
+  write('cms/mock-data.ts', MOCK);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe('single pages in React/Vite projects', () => {
+  beforeEach(() => {
+    write('wp.config.ts', CONFIG());
+    write('src/app/page.tsx');
+    write('src/app/routes.tsx', ROUTES);
+  });
+
+  it('make:post-type creates the post type, its single page and a preview route', () => {
+    const run = forgewp('make:post-type', 'case-study', '--customFields=budget');
+    expect(run.status, run.output).toBe(0);
+    expect(run.output).toContain('http://localhost:5173/case-study/1');
+
+    // A dashed slug has to be a quoted key, or the whole mock-data file stops parsing.
+    expect(loadMockData(root)['case-study']).toHaveLength(2);
+    expect(read('src/app/single-case-study.tsx')).toContain('export default function SingleCaseStudy()');
+    expect(read('src/app/single-case-study.tsx')).toContain('useWpCustomField("budget")');
+
+    const routes = read('src/app/routes.tsx');
+    expect(() => parseSource(routes)).not.toThrow();
+    expect(routes).toContain('import { Route, Switch, WpQueryLoop } from "@forgewp/react";');
+    expect(routes).toContain('import SingleCaseStudy from "./single-case-study";');
+    expect(routes).toContain('<WpQueryLoop postType="case-study" postId={Number(params.id)}>');
+    expect(routes.indexOf('path="/case-study/:id"')).toBeLessThan(routes.indexOf('Fallback route'));
+  });
+
+  it('make:post-type --no-single only adds the post type', () => {
+    expect(forgewp('make:post-type', 'book', '--no-single').status).toBe(0);
+    expect(loadMockData(root).book).toHaveLength(2);
+    expect(existsSync(file('src/app/single-book.tsx'))).toBe(false);
+    expect(read('src/app/routes.tsx')).toBe(ROUTES);
+  });
+
+  it('make:post-type is not confused by a field with the same name', () => {
+    expect(forgewp('make:post-type', 'title').output).toContain('Created post type title');
+  });
+
+  it('make:post-type refuses a slug WordPress would reject', () => {
+    const run = forgewp('make:post-type', 'a-very-long-post-type-name');
+    expect(run.status).toBe(1);
+    expect(run.output).toContain('20 characters');
+  });
+
+  it('make:single creates the page once and never overwrites it', () => {
+    expect(forgewp('make:single', 'project').status).toBe(0);
+    write('src/app/single-project.tsx', '// mine\n');
+    const routes = read('src/app/routes.tsx');
+
+    const again = forgewp('make:single', 'project');
+    expect(again.status).toBe(0);
+    expect(again.output).toContain('Kept existing single page');
+    expect(read('src/app/single-project.tsx')).toBe('// mine\n');
+    expect(read('src/app/routes.tsx')).toBe(routes);
+  });
+
+  it('make:single refuses unknown and built-in post types', () => {
+    const typo = forgewp('make:single', 'projects');
+    expect(typo.status).toBe(1);
+    expect(typo.output).toContain('Did you mean pnpm forgewp make:single project?');
+    expect(existsSync(file('src/app/single-projects.tsx'))).toBe(false);
+    expect(forgewp('make:single', 'post').status).toBe(1);
+  });
+
+  it('says so when routes.tsx has no place for the preview route', () => {
+    write('src/app/routes.tsx', 'export default function AppRoutes() { return null; }\n');
+    const run = forgewp('make:single', 'project');
+    expect(run.status).toBe(0);
+    expect(run.output).toContain('Could not add a preview route');
+  });
+
+  it('sync:routes uses the same page, and --force leaves the older two-file version alone', () => {
+    const sync = (isForce) =>
+      silently(() => onSyncRoutes(root, { routesToScaffold: [], isForce, pc: {} }));
+    sync(false);
+    const generated = read('src/app/single-project.tsx');
+    expect(generated).toContain('export default function SingleProject()');
+    expect(existsSync(file('src/app/pages/SingleProjectPage.tsx'))).toBe(false);
+
+    write('src/app/single-project.tsx', '// mine\n');
+    sync(false);
+    expect(read('src/app/single-project.tsx')).toBe('// mine\n');
+    sync(true);
+    expect(read('src/app/single-project.tsx')).toBe(generated);
+
+    write('src/app/pages/SingleProjectPage.tsx');
+    write('src/app/single-project.tsx', '// wrapper\n');
+    sync(true);
+    expect(read('src/app/single-project.tsx')).toBe('// wrapper\n');
+  });
+
+  it('finds templates without a post type', () => {
+    for (const name of ['single-projects', 'archive-event', 'single-project', 'archive-project', 'single-project-alpha', 'single-post']) {
+      write(`src/app/${name}.tsx`);
+    }
+    expect(findUnmatchedPostTypeTemplates(root)).toEqual([
+      { file: 'src/app/archive-event.tsx', postType: 'event', suggestion: null },
+      { file: 'src/app/single-projects.tsx', postType: 'projects', suggestion: 'project' },
+    ]);
+
+    // Declared in wp.config, registered in the project's own PHP: both count.
+    write('src/server/plugin/types.php', "<?php register_post_type('projects', []);");
+    expect(unmatchedTemplateWarning(root, { postTypes: { event: {} } })).toBeNull();
+
+    const doctor = forgewp('doctor', '--json');
+    const check = JSON.parse(doctor.output).checks.find((c) => c.name === 'Post Type Templates');
+    expect(check.status).toBe('warn');
+  });
+
+  it('accepts the WooCommerce product templates when the add-on is installed', () => {
+    write('src/app/single-product.tsx');
+    expect(findUnmatchedPostTypeTemplates(root)).toHaveLength(1);
+    write('package.json', '{ "dependencies": { "@forgewp/woocommerce": "*" } }');
+    expect(findUnmatchedPostTypeTemplates(root)).toEqual([]);
+  });
+});
+
+describe('single pages in Next.js projects', () => {
+  beforeEach(() => {
+    write('wp.config.ts', CONFIG(`frameworkAdapter: 'nextjs', postTypes: { project: { rewrite: { slug: 'work/projects' } } },`));
+    write('src/lib/content.ts', 'export const wpClient = {} as any;\n');
+  });
+
+  it('creates <base>/[slug]/page.tsx at the WordPress permalink base', () => {
+    const run = forgewp('make:single', 'project');
+    expect(run.status, run.output).toBe(0);
+    const page = read('src/app/work/projects/[slug]/page.tsx');
+    expect(() => parseSource(page)).not.toThrow();
+    expect(page).toContain("wpClient.getStaticParams('project')");
+    expect(run.output).toContain('http://localhost:3000/work/projects/alpha');
+    expect(findUnmatchedPostTypeTemplates(root, { frameworkAdapter: 'nextjs', postTypes: { project: {} } })).toEqual([]);
+
+    expect(forgewp('make:single', 'project').output).toContain('Kept existing single page');
+  });
+
+  it('names the post type when the folder would resolve to another one', () => {
+    // "news" is an alias for the blog, and "press" would be read as is.
+    expect(forgewp('make:post-type', 'news').status).toBe(0);
+    expect(read('src/app/news/[slug]/page.tsx')).toContain("forgewpTemplate = { kind: 'single', postType: 'news' }");
+    expect(forgewp('make:post-type', 'press').status).toBe(0);
+    expect(read('src/app/press/[slug]/page.tsx')).not.toContain('forgewpTemplate');
+  });
+
+  it('does not add a second dynamic folder next to an existing one', () => {
+    write('src/app/book/[id]/page.tsx');
+    expect(forgewp('make:post-type', 'book').output).toContain('Kept existing single page');
+    expect(existsSync(file('src/app/book/[slug]'))).toBe(false);
+  });
+
+  it('finds routes without a post type', () => {
+    write(
+      'src/app/events/[slug]/page.tsx',
+      'export async function generateStaticParams() { return []; }\nexport default function Page() { return null; }\n',
+    );
+    expect(findUnmatchedPostTypeTemplates(root, { frameworkAdapter: 'nextjs' })).toEqual([
+      { file: 'src/app/events/[slug]/page.tsx', postType: 'event', suggestion: null },
+    ]);
+  });
+});

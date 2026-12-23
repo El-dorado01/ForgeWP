@@ -479,6 +479,17 @@ export interface ForgeWPPackagedAssets {
   runtimeEntry?: string;
 }
 
+export interface ForgeWPMakeSingleResult {
+  status: 'created' | 'exists';
+  /** Page file, relative to the theme root. */
+  file: string;
+  /** Local preview route, for adapters that keep routes in a file. */
+  route?: { status: 'added' | 'exists' | 'missing' | 'manual'; file: string };
+  previewUrl?: string | null;
+  /** Extra line printed under the result. */
+  note?: string;
+}
+
 export interface ForgeWPFrameworkAdapter {
   /** Copy build output into the theme; returned paths are relative to outDir. */
   packageAssets?(
@@ -546,6 +557,16 @@ export interface ForgeWPFrameworkAdapter {
       pc: any;
     },
   ): Promise<void> | void;
+  /** Create the page for one post of a custom post type; an existing page is kept. */
+  onMakeSingle?(
+    themeRoot: string,
+    options: {
+      postType: string;
+      /** First sample post of the type, when there is one. */
+      samplePost?: { id?: number; slug?: string; customFields?: Record<string, unknown> };
+      config: Partial<ForgeWPThemeConfig>;
+    },
+  ): Promise<ForgeWPMakeSingleResult> | ForgeWPMakeSingleResult;
   onSyncRoutes?(
     themeRoot: string,
     options: {

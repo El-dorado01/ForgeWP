@@ -1,0 +1,155 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { closestMatch } from './closest-match.js';
+import { loadMockData } from './functions/seed-mock-data.js';
+import { discoverNextDynamicHierarchy } from './next-dynamic-routes.js';
+
+/** cms/*.json files that hold something other than posts. */
+const NON_POST_JSON = new Set([
+  'menus.json',
+  'users.json',
+  'roles.json',
+  'sessions.json',
+  'translations.json',
+  'mock-data.json',
+]);
+/** mock-data keys that never become a custom post type. */
+const BUILT_IN_KEYS = new Set(['posts', 'pages', 'post', 'page', 'menus', 'attachment']);
+/** Post types WordPress registers itself. */
+export const BUILT_IN_POST_TYPES = ['post', 'page', 'attachment'];
+
+/**
+ * Everything the export reads custom post types from: cms/mock-data, other
+ * cms/*.json files, and `postTypes` in wp.config (declared types without
+ * sample posts get an empty list).
+ * @returns {Record<string, any>}
+ */
+export function loadPostTypeSources(themeRoot, config = {}) {
+  let sources = { ...loadMockData(themeRoot) };
+  const cmsDir = path.join(themeRoot, 'cms');
+  if (existsSync(cmsDir)) {
+    for (const file of readdirSync(cmsDir)) {
+      if (!file.endsWith('.json') || NON_POST_JSON.has(file)) continue;
+      try {
+        const content = JSON.parse(readFileSync(path.join(cmsDir, file), 'utf8'));
+        if (content && typeof content === 'object' && !Array.isArray(content)) {
+          sources = { ...sources, ...content };
+        }
+      } catch {}
+    }
+  }
+  if (config?.postTypes && typeof config.postTypes === 'object') {
+    for (const postType of Object.keys(config.postTypes)) {
+      if (!sources[postType]) sources[postType] = [];
+    }
+  }
+  return sources;
+}
+
+/** Keys of `sources` that the export registers as custom post types. */
+export function customPostTypeKeys(sources) {
+  return Object.keys(sources).filter((key) => !BUILT_IN_KEYS.has(key) && !key.startsWith('_'));
+}
+
+/** Post types the project's own PHP (src/server/plugin) registers. */
+function companionPostTypes(themeRoot) {
+  const pluginDir = path.join(themeRoot, 'src', 'server', 'plugin');
+  if (!existsSync(pluginDir)) return [];
+  const found = [];
+  for (const file of readdirSync(pluginDir, { recursive: true })) {
+    if (!file.endsWith('.php') || /(^|[\\/])(vendor|node_modules)[\\/]/.test(file)) continue;
+    const php = readFileSync(path.join(pluginDir, file), 'utf8');
+    for (const match of php.matchAll(/\bregister_post_type\s*\(\s*['"]([a-z0-9_-]+)['"]/g)) found.push(match[1]);
+  }
+  return found;
+}
+
+function usesWooCommerce(themeRoot) {
+  try {
+    const pkg = JSON.parse(readFileSync(path.join(themeRoot, 'package.json'), 'utf8'));
+    return Boolean(pkg.dependencies?.['@forgewp/woocommerce'] || pkg.devDependencies?.['@forgewp/woocommerce']);
+  } catch {
+    return false;
+  }
+}
+
+/** Every custom post type this project defines or has code for. */
+export function projectPostTypes(themeRoot, config = {}) {
+  return [
+    ...new Set([
+      ...customPostTypeKeys(loadPostTypeSources(themeRoot, config)),
+      ...companionPostTypes(themeRoot),
+      ...(usesWooCommerce(themeRoot) ? ['product'] : []),
+    ]),
+  ];
+}
+
+/** React/Vite: src/app/single-<type> and archive-<type> files. */
+function reactPostTypeTemplates(themeRoot) {
+  const appDir = path.join(themeRoot, 'src', 'app');
+  if (!existsSync(appDir)) return [];
+  return readdirSync(appDir)
+    .map((name) => /^(single|archive)-(.+)\.(?:tsx|jsx)$/.exec(name))
+    .filter(Boolean)
+    .map(([name, kind, postType]) => ({ file: `src/app/${name}`, kind, postType }));
+}
+
+/** Next.js: <base>/[slug]/page and <base>/page routes, by the post type they export for. */
+function nextPostTypeTemplates(themeRoot, config) {
+  const { singleRoutes, archiveRoutes } = discoverNextDynamicHierarchy(themeRoot, { postTypes: config.postTypes || {} });
+  return [
+    ...singleRoutes.map(({ file, postType }) => ({ file, kind: 'single', postType })),
+    ...archiveRoutes.map(({ file, postType }) => ({ file, kind: 'archive', postType })),
+  ];
+}
+
+/**
+ * Single and archive templates whose post type the project does not define.
+ * WordPress never loads them unless a plugin registers the type.
+ * @returns {{ file: string, postType: string, suggestion: string | null }[]}
+ */
+export function findUnmatchedPostTypeTemplates(themeRoot, config = {}) {
+  const isNext = config.frameworkAdapter === 'nextjs';
+  const templates = isNext ? nextPostTypeTemplates(themeRoot, config) : reactPostTypeTemplates(themeRoot);
+  if (templates.length === 0) return [];
+
+  const custom = projectPostTypes(themeRoot, config);
+  const known = [...BUILT_IN_POST_TYPES, ...custom];
+  return templates
+    .filter(({ kind, postType }) =>
+      !known.some((type) =>
+        postType === type ||
+        // single-<type>-<slug> is WordPress's template for one specific post.
+        (!isNext && kind === 'single' && postType.startsWith(`${type}-`)),
+      ),
+    )
+    .map(({ file, postType }) => ({ file, postType, suggestion: closestMatch(postType, custom) }));
+}
+
+/** What to print about unmatched templates: one line each, then how to fix them. */
+export function describeUnmatchedTemplates(templates, config = {}) {
+  const rename = config.frameworkAdapter === 'nextjs' ? 'Rename the route folder' : 'Rename the file';
+  return [
+    ...templates.map(
+      ({ file, postType, suggestion }) =>
+        `${file}: there is no "${postType}" post type.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`,
+    ),
+    `${rename} to match a post type, or create the type with "pnpm forgewp make:post-type <slug>".`,
+    'If a WordPress plugin registers the post type, you can ignore this.',
+  ];
+}
+
+/** Export warning in the shape used by export-theme.js, or null. */
+export function unmatchedTemplateWarning(themeRoot, config = {}) {
+  const templates = findUnmatchedPostTypeTemplates(themeRoot, config);
+  if (templates.length === 0) return null;
+  return {
+    code: 'unmatched-post-type-template',
+    message:
+      templates.length === 1
+        ? '1 template has no matching post type, so WordPress will not use it.'
+        : `${templates.length} templates have no matching post type, so WordPress will not use them.`,
+    details: describeUnmatchedTemplates(templates, config),
+    templates,
+  };
+}

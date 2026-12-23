@@ -17,9 +17,10 @@ import {
   findNextIslandComponentPath,
   scanNextHydrationIslands,
 } from './next-islands.js';
-import { discoverNextDynamicHierarchy } from './next-dynamic-routes.js';
+import { discoverNextDynamicHierarchy, resolvePostTypeForBase } from './next-dynamic-routes.js';
 import { loadConfig } from './load-config.js';
 import { getProjectExtensions } from './project-language.js';
+import { postTypePascalCase } from './post-type-single.js';
 
 const NEXT_CONFIG_CANDIDATES = [
   'next.config.ts',
@@ -637,6 +638,76 @@ export default function ${pascalCase}Page() {
     console.log(ui.detail(`Route /${slug}. Export compiles it to page-${slug}.php.`));
     console.log(`${ui.hint('Next', `open ${ui.command(`http://localhost:3000/${slug}`)} ${ui.c.dim('with pnpm dev running')}`)}\n`);
   }
+}
+
+/**
+ * Scaffold the App Router page for one post of a custom post type:
+ * `src/app/<base>/[slug]/page.{tsx,jsx}`, exported as `single-<postType>.php`.
+ * `<base>` is the type's permalink base, so local and WordPress URLs match.
+ */
+export async function onMakeSingle(themeRoot, { postType, samplePost, config = {} }) {
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  const resolvedRoot = path.resolve(themeRoot);
+  const { isJs, jsxExt } = getProjectExtensions(resolvedRoot);
+  const appDir = resolveAppDir(resolvedRoot) || {
+    abs: path.join(resolvedRoot, 'src', 'app'),
+    rel: 'src/app',
+  };
+  const postTypes = config.postTypes || {};
+
+  const { singleRoutes } = discoverNextDynamicHierarchy(resolvedRoot, { postTypes });
+  const existing = singleRoutes.find((route) => route.postType === postType);
+  if (existing) return { status: 'exists', file: existing.file };
+
+  const base = postTypes[postType]?.rewrite?.slug?.replace(/^\/+|\/+$/g, '') || postType;
+  const baseDir = path.join(appDir.abs, ...base.split('/'));
+  // Next.js allows one dynamic folder per level, whatever its name.
+  const dynamicDir = existsSync(baseDir) && readdirSync(baseDir).find((name) => name.startsWith('['));
+  if (dynamicDir) return { status: 'exists', file: `${appDir.rel}/${base}/${dynamicDir}` };
+
+  const libDir = appDir.rel === 'src/app' ? 'src/lib' : 'lib';
+  if (!['.ts', '.js', '.mjs'].some((ext) => existsSync(path.join(resolvedRoot, libDir, `content${ext}`)))) {
+    throw new Error(`The page reads posts through wpClient in ${libDir}/content. Run "pnpm forgewp init" to create it.`);
+  }
+
+  const propsSig = isJs ? '{ params }' : '{\n  params,\n}: {\n  params: Promise<{ slug: string }>;\n}';
+  // Only needed when the folder name alone would point at another post type.
+  const templateExport =
+    resolvePostTypeForBase(base.split('/').at(-1), postTypes) === postType
+      ? ''
+      : `export const forgewpTemplate = { kind: 'single', postType: '${postType}' };\n\n`;
+  const source = `import { BlockArea } from '@forgewp/react';
+import { wpClient } from '@/lib/content';
+
+${templateExport}export async function generateStaticParams() {
+  return wpClient.getStaticParams('${postType}');
+}
+
+/** The design of one "${postType}" post. Exports to single-${postType}.php. */
+export default async function Single${postTypePascalCase(postType)}Page(${propsSig}) {
+  const { slug } = await params;
+  const post = await wpClient.getLivePost('${postType}', slug);
+
+  return (
+    <main className="site-main">
+      <h1>{post?.title}</h1>
+      <p>{post?.date}</p>
+      <BlockArea name="post-content" content={post?.content} />
+    </main>
+  );
+}
+`;
+
+  const file = `${appDir.rel}/${base}/[slug]/page${jsxExt}`;
+  mkdirSync(path.join(baseDir, '[slug]'), { recursive: true });
+  writeFileSync(path.join(resolvedRoot, file), source, 'utf8');
+  return {
+    status: 'created',
+    file,
+    previewUrl: samplePost?.slug ? `http://localhost:3000/${base}/${samplePost.slug}` : null,
+    // Local sample posts link to /<postType>s/ unless the query names the base.
+    note: `To link to it from a list, use wpClient.getPosts('${postType}', { basePath: '/${base}' })`,
+  };
 }
 
 /**

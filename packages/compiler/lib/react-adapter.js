@@ -3,7 +3,6 @@ import {
   readFileSync,
   writeFileSync,
   mkdirSync,
-  readdirSync,
   rmSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -12,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { spawnAsync } from './spawn-async.js';
 import { createRequire } from 'node:module';
 import pc from 'picocolors';
-import { loadMockData } from './functions/seed-mock-data.js';
+import { customPostTypeKeys, loadPostTypeSources } from './post-types.js';
+import { scaffoldReactSingle } from './post-type-single.js';
 import {
   scanForHydrationIslands,
   findComponentPath,
@@ -2065,6 +2065,11 @@ ${fieldMarkup}
   console.log(`${ui.hint('Use', ui.command(`import ${componentName} from "@/components/forms/${componentName}";`))}\n`);
 }
 
+/** `make:single` and `make:post-type`: src/app/single-<type> plus its preview route. */
+export function onMakeSingle(themeRoot, { postType, samplePost }) {
+  return scaffoldReactSingle(themeRoot, { postType, samplePost });
+}
+
 export function onSyncRoutes(themeRoot, { routesToScaffold, isForce, pc }) {
   const { jsxExt } = getProjectExtensions(themeRoot);
 
@@ -2172,195 +2177,24 @@ export function ${componentName}() {
     }
   }
 
-  // Discover Custom Post Types from cms/mock-data.ts (preferred) plus leftover cms/*.json
-  const cmsDir = path.join(themeRoot, 'cms');
-  let cpts = [];
-  const skipCptKeys = new Set([
-    'post',
-    'posts',
-    'page',
-    'pages',
-    'menu',
-    'menus',
-    'primary',
-    'utility',
-    'attachment',
-  ]);
-  const ingestCptMap = (fileContent) => {
-    if (
-      !fileContent ||
-      typeof fileContent !== 'object' ||
-      Array.isArray(fileContent)
-    )
-      return;
-    for (const [key, value] of Object.entries(fileContent)) {
-      if (
-        Array.isArray(value) &&
-        !key.startsWith('_') &&
-        !skipCptKeys.has(key) &&
-        !cpts.includes(key)
-      ) {
-        cpts.push(key);
-      }
-    }
-  };
-  try {
-    ingestCptMap(loadMockData(themeRoot));
-    if (existsSync(cmsDir)) {
-      const skipJson = new Set([
-        'menus.json',
-        'users.json',
-        'roles.json',
-        'sessions.json',
-        'translations.json',
-        'mock-data.json',
-      ]);
-      const jsonFiles = readdirSync(cmsDir).filter(
-        (f) => f.endsWith('.json') && !skipJson.has(f),
-      );
-      for (const f of jsonFiles) {
-        try {
-          ingestCptMap(JSON.parse(readFileSync(path.join(cmsDir, f), 'utf8')));
-        } catch {}
-      }
-    }
-  } catch (e) {
-    console.log(ui.warn('Could not read cms/ to find custom post types'));
-  }
-
+  // One single page per custom post type that has sample posts.
+  const sources = loadPostTypeSources(themeRoot);
   let cptScaffoldedCount = 0;
   let cptSkippedCount = 0;
-
-  for (const cpt of cpts) {
-    const pascalCpt = cpt.charAt(0).toUpperCase() + cpt.slice(1);
-
-    // 1. Scaffold thin wrapper src/app/single-${cpt}${jsxExt}
-    const wrapperPath = path.join(themeRoot, 'src', 'app', `single-${cpt}${jsxExt}`);
-    const wrapperContent = `import { Single${pascalCpt}Page } from "./pages/Single${pascalCpt}Page";
-export default Single${pascalCpt}Page;
-`;
-
-    if (existsSync(wrapperPath) && !isForce) {
-      // Skip wrapper
-    } else {
-      writeScaffoldFile(themeRoot, wrapperPath, wrapperContent);
-      console.log(
-        ui.done('Created post-type template', `src/app/single-${cpt}${jsxExt}`),
-      );
-    }
-
-    // 2. Scaffold page component src/app/pages/Single${pascalCpt}Page${jsxExt}
-    const cptPagePath = path.join(pagesDir, `Single${pascalCpt}Page${jsxExt}`);
-    const cptPageContent = `/**
- * ⚡ Auto-Generated CPT Single Page Component by ForgeWP
- * 
- * This file was generated automatically for the custom post type "${cpt}".
- * You can safely edit this file to customize the visual layout, styles, and custom fields.
- * Subsequent runs of 'pnpm forgewp sync:routes' will NOT overwrite your changes.
- * 
- * To force reset this page back to boilerplate defaults, run:
- * 'pnpm forgewp sync:routes --force'
- */
-import { 
-  useRoute,
-  WpHead, 
-  WpLink, 
-  useWpQuery, 
-  useWpTitle, 
-  useWpContent, 
-  useWpFeaturedImage 
-} from "@forgewp/react";
-import { ArrowLeft } from "lucide-react";
-
-export function Single${pascalCpt}Page() {
-  const [, params] = useRoute("/${cpt}/:id");
-  const routeParam = params?.id;
-
-  // In production, forgeWpHydration.post.id holds the real WP numeric ID
-  const hydrationId =
-    typeof window !== 'undefined'
-      ? window.forgeWpHydration?.post?.id || 0
-      : 0;
-  const id = hydrationId || routeParam;
-
-  // Local development mock query for single ${cpt}
-  const { posts } = useWpQuery({
-    postType: "${cpt}",
-    postsPerPage: 100,
-  });
-
-  const devPost = posts.find(
-    (p) => p.id === Number(id) || p.id === Number(hydrationId)
-  );
-
-  // Isomorphic dynamic mapping (compiles directly to WP loops in production)
-  const title = useWpTitle() || devPost?.title || "Details";
-  const content =
-    useWpContent() || devPost?.content || "<p>Loading details...</p>";
-  const rawImage = useWpFeaturedImage();
-  const hydrationImage =
-    typeof window !== 'undefined' && !window._forgeWpCompileTime
-      ? window.forgeWpHydration?.currentFeaturedImage || ""
-      : "";
-  const restImage =
-    typeof devPost?.featuredImage === "object" && devPost?.featuredImage !== null
-      ? (devPost.featuredImage as any).url || ""
-      : String(devPost?.featuredImage || "");
-  const featuredImage = restImage || hydrationImage || rawImage || "https://picsum.photos/seed/forgewp/1200/630";
-
-  return (
-    <main className="min-h-screen bg-slate-50 font-sans text-slate-800 py-12 px-4 sm:px-6 lg:px-8">
-      <WpHead 
-        title={title} 
-        description="Dynamic single CPT details, loaded dynamically inside Headless React." 
-      />
-
-      <div className="max-w-4xl mx-auto bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-xl p-8 sm:p-12">
-        {/* Back Button */}
-        <WpLink 
-          href="/${cpt}s" 
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-primary transition-colors mb-8"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to overview
-        </WpLink>
-
-        {/* Hero image */}
-        {featuredImage && (
-          <div className="w-full aspect-video rounded-2xl overflow-hidden border border-slate-100 mb-8">
-            <img 
-              src={featuredImage} 
-              alt={title} 
-              className="w-full h-full object-cover"
-            />
-          </div>
-        )}
-
-        {/* Heading */}
-        <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-slate-900 uppercase mb-6 leading-tight">
-          {title}
-        </h1>
-
-        {/* Content */}
-        <div 
-          className="prose prose-slate max-w-none text-slate-600 text-sm leading-relaxed"
-          dangerouslySetInnerHTML={{ __html: content }}
-        />
-      </div>
-    </main>
-  );
-}
-`;
-
-    if (existsSync(cptPagePath) && !isForce) {
-      console.log(
-        ui.info('Kept existing post-type page', `src/app/pages/Single${pascalCpt}Page${jsxExt}`),
-      );
+  for (const postType of customPostTypeKeys(sources)) {
+    if (!Array.isArray(sources[postType])) continue;
+    // Versions before 0.6.13 split the design into pages/Single<Type>Page; --force leaves those alone.
+    const splitPage = `Single${postType.charAt(0).toUpperCase() + postType.slice(1)}Page${jsxExt}`;
+    const result = scaffoldReactSingle(themeRoot, {
+      postType,
+      samplePost: sources[postType][0],
+      overwrite: isForce && !existsSync(path.join(pagesDir, splitPage)),
+    });
+    if (result.status === 'exists') {
+      console.log(ui.info('Kept existing post-type page', result.file));
       cptSkippedCount++;
     } else {
-      writeScaffoldFile(themeRoot, cptPagePath, cptPageContent);
-      console.log(
-        ui.done('Created post-type page', `src/app/pages/Single${pascalCpt}Page${jsxExt}`),
-      );
+      console.log(ui.done('Created post-type page', result.file));
       cptScaffoldedCount++;
     }
   }
@@ -2414,55 +2248,6 @@ export function Single${pascalCpt}Page() {
             routesContent =
               routesContent.slice(0, switchCloseIndex) +
               `  <Route path="${route.path}" component={${compTarget}} />\n      ` +
-              routesContent.slice(switchCloseIndex);
-            modified = true;
-          }
-        }
-      }
-    }
-
-    // --- CPT Routing Sync ---
-    for (const cpt of cpts) {
-      const pascalCpt = cpt.charAt(0).toUpperCase() + cpt.slice(1);
-      const componentName = `Single${pascalCpt}Page`;
-
-      const importRegex = new RegExp(
-        `import\\s+\\{\\s*${componentName}\\s*\\}\\s+from\\s+["']\\./pages/${componentName}["']`,
-      );
-      if (!importRegex.test(routesContent)) {
-        const defaultExportIndex = routesContent.indexOf(
-          'export default function',
-        );
-        if (defaultExportIndex !== -1) {
-          routesContent =
-            routesContent.slice(0, defaultExportIndex) +
-            `import { ${componentName} } from "./pages/${componentName}";\n` +
-            routesContent.slice(defaultExportIndex);
-          modified = true;
-        }
-      }
-
-      const routeRegex = new RegExp(`path\\s*=\\s*["']/${cpt}/:id["']`);
-      if (!routeRegex.test(routesContent)) {
-        const hasWithLayout = routesContent.includes('withLayout');
-        const compTarget = hasWithLayout
-          ? `withLayout(${componentName})`
-          : componentName;
-
-        const fallbackMarker = '{/* Fallback route */}';
-        const fallbackIndex = routesContent.indexOf(fallbackMarker);
-        if (fallbackIndex !== -1) {
-          routesContent =
-            routesContent.slice(0, fallbackIndex) +
-            `<Route path="/${cpt}/:id" component={${compTarget}} />\n\n      ` +
-            routesContent.slice(fallbackIndex);
-          modified = true;
-        } else {
-          const switchCloseIndex = routesContent.indexOf('</Switch>');
-          if (switchCloseIndex !== -1) {
-            routesContent =
-              routesContent.slice(0, switchCloseIndex) +
-              `  <Route path="/${cpt}/:id" component={${compTarget}} />\n      ` +
               routesContent.slice(switchCloseIndex);
             modified = true;
           }

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { buildThemeSetupPhp } from './theme-setup.js';
 import { buildRoutingPhp } from './routing.js';
@@ -8,6 +8,7 @@ import { buildSettingsPagePhp } from './settings-page.js';
 import { buildFormsPhp } from './forms.js';
 import { buildSeedProductsPhp } from './seed-products.js';
 import { buildSeedMockDataPhp, htmlToBlockMarkup, loadMockData } from './seed-mock-data.js';
+import { customPostTypeKeys, loadPostTypeSources } from '../post-types.js';
 import { buildSiteSettingsResourcePhp } from './site-settings-resource.js';
 import { buildThemeStatePhp } from './theme-state.js';
 import { buildRedirectsPhp } from './redirects.js';
@@ -285,52 +286,10 @@ add_filter('rank_math/json_ld', function($data, $jsonld) {
     .join('\n');
   let cptRegistration = '';
   try {
-    const cmsDir = path.join(themeRoot, 'cms');
-    let mockData = { ...loadMockData(themeRoot) };
-    if (existsSync(cmsDir)) {
-      const skipJson = new Set([
-        'menus.json',
-        'users.json',
-        'roles.json',
-        'sessions.json',
-        'translations.json',
-        'mock-data.json',
-      ]);
-      const jsonFiles = readdirSync(cmsDir).filter(
-        (f) => f.endsWith('.json') && !skipJson.has(f),
-      );
-      for (const f of jsonFiles) {
-        try {
-          const fileContent = JSON.parse(
-            readFileSync(path.join(cmsDir, f), 'utf8'),
-          );
-          if (
-            fileContent &&
-            typeof fileContent === 'object' &&
-            !Array.isArray(fileContent)
-          ) {
-            mockData = { ...mockData, ...fileContent };
-          }
-        } catch {}
-      }
-    }
-    if (config.postTypes && typeof config.postTypes === 'object') {
-      for (const pt of Object.keys(config.postTypes)) {
-        if (!mockData[pt]) mockData[pt] = [];
-      }
-    }
+    const mockData = loadPostTypeSources(themeRoot, config);
 
     if (Object.keys(mockData).length > 0) {
-      postTypes = Object.keys(mockData).filter(
-        (k) =>
-          k !== 'posts' &&
-          k !== 'pages' &&
-          k !== 'post' &&
-          k !== 'page' &&
-          k !== 'menus' &&
-          k !== 'attachment' &&
-          !k.startsWith('_'),
-      );
+      postTypes = customPostTypeKeys(mockData);
       if (postTypes.length > 0) {
         const taxonomiesSet = new Set();
         const postTypeTaxonomies = {};
