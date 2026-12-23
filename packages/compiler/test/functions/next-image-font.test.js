@@ -21,7 +21,7 @@ import {
   packageNextAssets,
   rewriteNextMediaUrlsInMarkup,
 } from '../../lib/next-export-experimental.js';
-import { withForgeWP } from '../../../react/src/next.ts';
+import { withForgeWP } from '../../../react/src/next.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../../..');

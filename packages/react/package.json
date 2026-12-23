@@ -1,6 +1,6 @@
 {
   "name": "@forgewp/react",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "description": "Lightweight WordPress data hooks and primitives for React — ForgeWP",
   "repository": {
     "type": "git",
@@ -29,10 +29,10 @@
       "default": "./src/server.ts"
     },
     "./next": {
-      "types": "./src/next.ts",
-      "import": "./src/next.ts",
-      "require": "./src/next.ts",
-      "default": "./src/next.ts"
+      "types": "./src/next.d.ts",
+      "import": "./src/next.js",
+      "require": "./src/next.js",
+      "default": "./src/next.js"
     }
   },
   "scripts": {

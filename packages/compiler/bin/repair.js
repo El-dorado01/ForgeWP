@@ -7,7 +7,7 @@ import { createUi, formatDuration } from "../lib/terminal-ui.js";
 import { SYSTEM_BLUEPRINTS } from "../lib/blueprints.js";
 import { loadConfig } from "../lib/load-config.js";
 import { loadFrameworkAdapter } from "../lib/framework-adapter.js";
-import { getProjectExtensions } from "../lib/project-language.js";
+import { findDataModule, getProjectExtensions } from "../lib/project-language.js";
 
 const ui = createUi();
 const { c } = ui;
@@ -34,9 +34,8 @@ try {
       const fullPath = path.join(projectRoot, relativePath);
 
       if (relativePath.startsWith("cms/") && relativePath.endsWith(".json")) {
-        const tsVariant = fullPath.replace(/\.json$/, ".ts");
-        if (existsSync(tsVariant)) {
-          continue; // Typed .ts file exists, do not overwrite with .json blueprint
+        if (findDataModule(fullPath.replace(/\.json$/, ""))) {
+          continue; // A script file exists, do not add the .json blueprint
         }
       }
 

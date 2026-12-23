@@ -223,7 +223,7 @@ export function extractSeoPropsFromSource(filePath, translateFn = () => '') {
     const dir = path.dirname(filePath);
     while ((match = importRegex.exec(src)) !== null) {
       const relativePath = match[1];
-      for (const ext of ['.tsx', '.ts', '/index.tsx', '/index.ts']) {
+      for (const ext of ['.tsx', '.ts', '.jsx', '.js', '/index.tsx', '/index.ts', '/index.jsx', '/index.js']) {
         const resolvedPath = path.resolve(dir, relativePath + ext);
         if (existsSync(resolvedPath)) {
           const importedProps = extractSeoPropsFromSource(resolvedPath, translateFn);

@@ -1,5 +1,12 @@
 import path from "node:path";
 import { findComponentPath } from "./islands-scanner.js";
+import { isSourceFile } from "../project-language.js";
+
+/** True when a manifest key or source path is the island's own source file. */
+export function isIslandSource(sourcePath, pascalName, island) {
+  const name = sourcePath.slice(sourcePath.lastIndexOf('/') + 1).replace(/\.[jt]sx?$/, '');
+  return sourcePath.includes('/') && isSourceFile(sourcePath) && (name === pascalName || name === island);
+}
 
 /**
  * Map a kebab-case hydration island id to its Vite-emitted JS file.
@@ -36,10 +43,7 @@ export function resolveIslandChunk(viteManifest, island, themeRoot = process.cwd
     const src = value.src || key;
     const srcNorm = String(src).replace(/\\/g, "/");
     if (
-      srcNorm.endsWith(`/${pascalName}.tsx`) ||
-      srcNorm.endsWith(`/${pascalName}.ts`) ||
-      srcNorm.endsWith(`/${island}.tsx`) ||
-      srcNorm.endsWith(`/${island}.ts`)
+      isIslandSource(srcNorm, pascalName, island)
     ) {
       return value.file;
     }
@@ -64,10 +68,7 @@ export function resolveIslandChunk(viteManifest, island, themeRoot = process.cwd
     const src = value.src || key;
     const srcNorm = String(src).replace(/\\/g, "/");
     if (
-      srcNorm.endsWith(`/${pascalName}.tsx`) ||
-      srcNorm.endsWith(`/${pascalName}.ts`) ||
-      srcNorm.endsWith(`/${island}.tsx`) ||
-      srcNorm.endsWith(`/${island}.ts`)
+      isIslandSource(srcNorm, pascalName, island)
     ) {
       return value.file;
     }

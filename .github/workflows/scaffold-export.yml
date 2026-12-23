@@ -46,6 +46,16 @@ jobs:
             adapter: nextjs
             flags: ''
             node: '22.18.0'
+          - name: React, JavaScript, WooCommerce + Auth
+            id: react-js
+            adapter: react
+            flags: '--js --woocommerce --auth'
+            node: '22.18.0'
+          - name: Next.js, JavaScript
+            id: nextjs-js
+            adapter: nextjs
+            flags: '--js'
+            node: '22.18.0'
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       PROJECT: ci-fresh-${{ matrix.id }}

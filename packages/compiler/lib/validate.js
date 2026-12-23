@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { getSystemBlueprints, SYSTEM_BLUEPRINTS } from "./blueprints.js";
-import { findWpConfigPath } from "./project-language.js";
+import { findDataModule, findWpConfigPath } from "./project-language.js";
 import { createUi } from './terminal-ui.js';
 
 const ui = createUi();
@@ -109,9 +109,8 @@ export function validateCriticalFiles(themeRoot, options = {}) {
 
     if (!existsSync(fullPath)) {
       if (relativePath.startsWith("cms/") && relativePath.endsWith(".json")) {
-        const tsVariant = fullPath.replace(/\.json$/, ".ts");
-        if (existsSync(tsVariant)) {
-          continue; // Typed .ts file exists, do not recreate default .json blueprint
+        if (findDataModule(fullPath.replace(/\.json$/, ""))) {
+          continue; // A script file exists, do not recreate default .json blueprint
         }
       }
       console.log(ui.warn(`Restoring missing framework file`, relativePath));

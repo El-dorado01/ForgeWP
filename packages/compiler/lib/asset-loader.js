@@ -75,9 +75,11 @@ try {
 export function synthesizeNamedExportsFromDefault(source) {
   if (typeof source !== 'string' || source.length === 0) return null;
 
+  // An example in a doc comment (`export default config;`) is not an export.
+  const code = source.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, '').replace(/^[ \t]*\/\/.*$/gm, '');
   const names = new Set();
 
-  for (const block of source.matchAll(/export\s*\{([^}]+)\}/g)) {
+  for (const block of code.matchAll(/export\s*\{([^}]+)\}/g)) {
     for (const part of block[1].split(',')) {
       const trimmed = part.trim();
       if (!trimmed) continue;
@@ -86,23 +88,23 @@ export function synthesizeNamedExportsFromDefault(source) {
     }
   }
 
-  const identDefault = source.match(
+  const identDefault = code.match(
     /export\s+default\s+([A-Za-z_$][\w$]*)\s*;/,
   );
   if (identDefault) names.add(identDefault[1]);
 
-  const fnDefault = source.match(
+  const fnDefault = code.match(
     /export\s+default\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/,
   );
   if (fnDefault) names.add(fnDefault[1]);
 
-  const classDefault = source.match(
+  const classDefault = code.match(
     /export\s+default\s+class\s+([A-Za-z_$][\w$]*)/,
   );
   if (classDefault) names.add(classDefault[1]);
 
   const missing = [...names].filter(
-    (name) => !hasExplicitNamedExport(source, name),
+    (name) => !hasExplicitNamedExport(code, name),
   );
   if (missing.length === 0) return null;
 
@@ -228,9 +230,9 @@ export async function resolve(specifier, context, defaultResolve) {
 export async function load(url, context, defaultLoad) {
   const cleanUrl = url.split('?')[0].split('#')[0];
 
-  // 1. Intercept TSX/TS file imports to compile with AST transforms
+  // 1. Intercept TSX/JSX/TS file imports to compile with AST transforms
   if (
-    (cleanUrl.endsWith('.tsx') ||
+    (/\.[jt]sx$/.test(cleanUrl) ||
       (cleanUrl.endsWith('.ts') && !cleanUrl.endsWith('.d.ts'))) &&
     !cleanUrl.includes('/node_modules/') &&
     (!cleanUrl.includes('/.forgewp/') || cleanUrl.includes('/src/.forgewp/'))

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseSource, traverse } from '../blocks/ast-parser.js';
+import { findDataModule, getProjectExtensions } from '../project-language.js';
 
 /**
  * Converts a Babel AST literal/object/array node to a JS value.
@@ -56,26 +57,26 @@ function isLocaleMap(value) {
 }
 
 export function translationsSourcePath(themeRoot) {
-  const tsPath = path.join(themeRoot, 'cms', 'translations.ts');
+  const scriptPath = findDataModule(path.join(themeRoot, 'cms', 'translations'));
   const jsonPath = path.join(themeRoot, 'cms', 'translations.json');
-  if (fs.existsSync(tsPath)) return tsPath;
+  if (scriptPath) return scriptPath;
   if (fs.existsSync(jsonPath)) return jsonPath;
   return null;
 }
 
 /**
- * Loads i18n dictionaries from cms/translations.ts (preferred) or cms/translations.json.
+ * Loads i18n dictionaries from cms/translations.{ts,mjs,js} (preferred) or cms/translations.json.
  *
  * @param {string} themeRoot
  * @returns {Record<string, Record<string, string>>}
  */
 export function loadTranslationsData(themeRoot) {
-  const tsPath = path.join(themeRoot, 'cms', 'translations.ts');
+  const scriptPath = findDataModule(path.join(themeRoot, 'cms', 'translations'));
   const jsonPath = path.join(themeRoot, 'cms', 'translations.json');
 
-  if (fs.existsSync(tsPath)) {
+  if (scriptPath) {
     try {
-      const code = fs.readFileSync(tsPath, 'utf8');
+      const code = fs.readFileSync(scriptPath, 'utf8');
       const ast = parseSource(code);
       let extracted = null;
 
@@ -100,7 +101,7 @@ export function loadTranslationsData(themeRoot) {
       if (isLocaleMap(extracted)) return extracted;
       if (extracted && isLocaleMap(extracted.translations)) return extracted.translations;
     } catch (e) {
-      console.warn(`⚠️  [ForgeWP i18n] Could not load ${tsPath}: ${e.message}`);
+      console.warn(`⚠️  [ForgeWP i18n] Could not load ${scriptPath}: ${e.message}`);
     }
   }
 
@@ -117,8 +118,8 @@ export function loadTranslationsData(themeRoot) {
 }
 
 /**
- * Writes translations back to cms/translations.ts when that file exists,
- * otherwise to cms/translations.json. Creates translations.ts when neither exists.
+ * Writes translations back to cms/translations.{ts,mjs,js} when that file exists,
+ * otherwise to cms/translations.json. Creates a script file in the project's language when neither exists.
  *
  * @param {string} themeRoot
  * @param {Record<string, Record<string, string>>} translations
@@ -130,17 +131,18 @@ export function writeTranslationsData(themeRoot, translations) {
     fs.mkdirSync(cmsDir, { recursive: true });
   }
 
-  const tsPath = path.join(cmsDir, 'translations.ts');
+  const existing = findDataModule(path.join(cmsDir, 'translations'));
+  const scriptPath = existing || path.join(cmsDir, `translations${getProjectExtensions(themeRoot).scriptExt}`);
   const jsonPath = path.join(cmsDir, 'translations.json');
   const body = JSON.stringify(translations, null, 2);
 
-  if (fs.existsSync(tsPath) || !fs.existsSync(jsonPath)) {
+  if (existing || !fs.existsSync(jsonPath)) {
     const content =
       `import { defineTranslations } from '@forgewp/react';\n\n` +
       `export const translations = defineTranslations(${body});\n\n` +
       `export default translations;\n`;
-    fs.writeFileSync(tsPath, content, 'utf8');
-    return tsPath;
+    fs.writeFileSync(scriptPath, content, 'utf8');
+    return scriptPath;
   }
 
   fs.writeFileSync(jsonPath, body, 'utf8');

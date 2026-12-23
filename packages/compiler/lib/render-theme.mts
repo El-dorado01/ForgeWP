@@ -24,6 +24,7 @@ import { loadMockData } from './functions/seed-mock-data.js';
 import { loadProductsData } from './functions/seed-products.js';
 import { usesBlockArea } from './hydration/uses-block-area.js';
 import { discoverReactTemplates, resolvePageTemplateIntent, pageTemplateDiagnostic, writePageTemplateCache } from './template-discovery.js';
+import { findWpConfigPath, resolveComponentFile } from './project-language.js';
 import {
   extractSeoPropsFromSource as extractSeoProps,
   buildHeadHtml,
@@ -331,13 +332,11 @@ try {
   patchJsxRuntime(require('react/jsx-dev-runtime'));
 } catch {}
 
-const appUrl = pathToFileURL(
-  path.join(themeRoot, 'src', 'app', 'page.tsx'),
-).href;
-const layoutUrl = pathToFileURL(
-  path.join(themeRoot, 'src', 'app', 'layout.tsx'),
-).href;
-const layoutPath = path.join(themeRoot, 'src', 'app', 'layout.tsx');
+const appPagePath = resolveComponentFile(path.join(themeRoot, 'src', 'app', 'page'));
+const layoutPath = resolveComponentFile(path.join(themeRoot, 'src', 'app', 'layout'));
+const appUrl = pathToFileURL(appPagePath).href;
+const layoutUrl = pathToFileURL(layoutPath).href;
+const relativePath = (file: string) => path.relative(themeRoot, file).replaceAll('\\', '/');
 
 // ── Load pages ────────────────────────────────────────────────────────────────
 let App: any;
@@ -349,7 +348,7 @@ try {
   }
 } catch (err: any) {
   console.error(
-    `\n[ForgeWP Compiler Error] Failed to load the main Page component (src/app/page.tsx).`,
+    `\n[ForgeWP Compiler Error] Failed to load the main Page component (${relativePath(appPagePath)}).`,
   );
   console.error(
     `Check for syntax errors, incorrect imports, or invalid references inside your page component.`,
@@ -369,7 +368,7 @@ if (existsSync(layoutPath)) {
     }
   } catch (err: any) {
     console.error(
-      `\n[ForgeWP Compiler Error] Failed to load the Root Layout component (src/app/layout.tsx).`,
+      `\n[ForgeWP Compiler Error] Failed to load the Root Layout component (${relativePath(layoutPath)}).`,
     );
     console.error(
       `Check for syntax errors, incorrect imports, or invalid references inside your layout component.`,
@@ -504,8 +503,8 @@ function renderPage(
 let textDomain = 'forgewp';
 let themeConfig: any = {};
 try {
-  const wpConfigPath = path.join(themeRoot, 'wp.config.ts');
-  if (existsSync(wpConfigPath)) {
+  const wpConfigPath = findWpConfigPath(themeRoot)?.path;
+  if (wpConfigPath) {
     const wpConfigUrl = pathToFileURL(wpConfigPath).href;
     const configModule = await import(wpConfigUrl);
     themeConfig = configModule.default || configModule;
@@ -516,8 +515,8 @@ try {
 } catch (e) {
   // fallback if import fails
   try {
-    const wpConfigPath = path.join(themeRoot, 'wp.config.ts');
-    if (existsSync(wpConfigPath)) {
+    const wpConfigPath = findWpConfigPath(themeRoot)?.path;
+    if (wpConfigPath) {
       const configContent = readFileSync(wpConfigPath, 'utf8');
       const domainMatch = configContent.match(
         /textDomain\s*:\s*['"]([^'"]+)['"]/,
@@ -685,20 +684,20 @@ if (hasLayoutsArchitecture) {
 
   if (!headerFile) {
     const headerFallbacks = [
-      'src/components/SiteHeader.tsx',
-      'src/components/Header.tsx',
-      'src/components/Navbar.tsx',
-      'src/components/NavBar.tsx',
-      'src/components/Navigation.tsx',
-      'src/components/layout/header.tsx',
-      'src/components/layout/Header.tsx',
-      'src/components/layout/navbar.tsx',
-      'src/components/layout/Navbar.tsx',
-      'src/components/layout/navigation.tsx',
-      'src/components/layout/Navigation.tsx',
+      'src/components/SiteHeader',
+      'src/components/Header',
+      'src/components/Navbar',
+      'src/components/NavBar',
+      'src/components/Navigation',
+      'src/components/layout/header',
+      'src/components/layout/Header',
+      'src/components/layout/navbar',
+      'src/components/layout/Navbar',
+      'src/components/layout/navigation',
+      'src/components/layout/Navigation',
     ];
     for (const relPath of headerFallbacks) {
-      const p = path.join(themeRoot, relPath);
+      const p = resolveComponentFile(path.join(themeRoot, relPath));
       if (existsSync(p)) {
         headerFile = p;
         headerCompName = path.basename(p, path.extname(p));
@@ -747,13 +746,13 @@ if (hasLayoutsArchitecture) {
 
   if (!footerFile) {
     const footerFallbacks = [
-      'src/components/SiteFooter.tsx',
-      'src/components/Footer.tsx',
-      'src/components/layout/footer.tsx',
-      'src/components/layout/Footer.tsx',
+      'src/components/SiteFooter',
+      'src/components/Footer',
+      'src/components/layout/footer',
+      'src/components/layout/Footer',
     ];
     for (const relPath of footerFallbacks) {
-      const p = path.join(themeRoot, relPath);
+      const p = resolveComponentFile(path.join(themeRoot, relPath));
       if (existsSync(p)) {
         footerFile = p;
         footerCompName = path.basename(p, path.extname(p));
@@ -792,11 +791,10 @@ if (hasLayoutsArchitecture) {
 }
 
 // ── Render pages ──────────────────────────────────────────────────────────────
-const appPagePath = path.join(themeRoot, 'src', 'app', 'page.tsx');
 const appPageSource = existsSync(appPagePath)
   ? readFileSync(appPagePath, 'utf8')
   : '';
-const routesPath = path.join(themeRoot, 'src', 'app', 'routes.tsx');
+const routesPath = resolveComponentFile(path.join(themeRoot, 'src', 'app', 'routes'));
 const routesSource = existsSync(routesPath)
   ? readFileSync(routesPath, 'utf8')
   : '';
@@ -870,8 +868,8 @@ if (existsSync(appDir)) {
   const { readdirSync } = require('node:fs');
   const files = templateDiscovery.roots;
   for (const file of files) {
-    if (file.endsWith('.tsx')) {
-      const name = path.basename(file, '.tsx');
+    {
+      const name = path.basename(file, path.extname(file));
       const isWpTemplate =
         name === 'single' ||
         name === 'archive' ||
@@ -1119,7 +1117,7 @@ if (existsSync(pagesDir)) {
 }
 
 // ── Compile Declared Routes from routes.tsx ────────────────────────────────────
-const routesFile = path.join(themeRoot, 'src', 'app', 'routes.tsx');
+const routesFile = resolveComponentFile(path.join(themeRoot, 'src', 'app', 'routes'));
 if (existsSync(routesFile)) {
   try {
     const routesSource = readFileSync(routesFile, 'utf8');

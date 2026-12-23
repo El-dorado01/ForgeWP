@@ -335,7 +335,7 @@ describe('Phase A Assignment 6: forms React pilot (contract, wpClient.getForm, W
   });
 
   it('withForgeWP() exposes FORGEWP_WP_URL via env.NEXT_PUBLIC_FORGEWP_WP_URL in decoupled mode only', async () => {
-    const { withForgeWP } = await import('../../../react/src/next.ts');
+    const { withForgeWP } = await import('../../../react/src/next.js');
     process.env.FORGEWP_WP_URL = 'https://cms.example.com';
     delete process.env.NEXT_PUBLIC_FORGEWP_WP_URL;
     delete process.env.FORGEWP_NATIVE_EXPORT;

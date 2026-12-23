@@ -8,6 +8,8 @@ import { exec } from "node:child_process";
 import { loadConfig } from "../lib/load-config.js";
 import { loadFrameworkAdapter } from "../lib/framework-adapter.js";
 import { scanForHydrationIslandsWithProps, runStaticLintChecks } from "../lib/hydration/index.js";
+import { isIslandSource } from "../lib/hydration/resolve-island-chunk.js";
+import { isSourceFile } from "../lib/project-language.js";
 import { analyzeHydrationIslands, generateVisualReport } from "../lib/diagnostics.js";
 
 const ui = createUi();
@@ -107,10 +109,7 @@ async function main() {
         const fileBasename = path.basename(value.file || '');
         const cleanName = fileBasename.replace(/-[A-Za-z0-9_-]+\.js$/, '');
         if (
-          key.endsWith(`/${pascalName}.tsx`) ||
-          key.endsWith(`/${pascalName}.ts`) ||
-          key.endsWith(`/${name}.tsx`) ||
-          key.endsWith(`/${name}.ts`) ||
+          isIslandSource(key, pascalName, name) ||
           cleanName === name ||
           cleanName === pascalName.toLowerCase()
         ) {
@@ -150,7 +149,7 @@ async function main() {
         const fullPath = path.join(dir, item.name);
         if (item.isDirectory()) {
           collectPagesRecursive(fullPath, list);
-        } else if (item.isFile() && (item.name.endsWith(".tsx") || item.name.endsWith(".ts"))) {
+        } else if (item.isFile() && isSourceFile(item.name)) {
           list.push(fullPath);
         }
       }

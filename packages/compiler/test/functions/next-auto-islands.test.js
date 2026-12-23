@@ -20,7 +20,7 @@ import {
   isInteractiveNextClientFile,
   scanNextAutoHydrationIslands,
 } from '../../lib/next-islands.js';
-import { withForgeWP } from '../../../react/src/next.ts';
+import { withForgeWP } from '../../../react/src/next.js';
 
 const require = createRequire(import.meta.url);
 const {

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { parseSource, traverse } from '../blocks/ast-parser.js';
+import { findDataModule } from '../project-language.js';
 
 /**
  * Converts a Babel AST literal/object/array node to a JS value.
@@ -48,17 +49,17 @@ function astToValue(node) {
 }
 
 /**
- * Loads products from cms/products.ts or cms/products.json.
+ * Loads products from cms/products.{ts,mjs,js} or cms/products.json.
  * @param {string} themeRoot
  * @returns {Array<any>}
  */
 export function loadProductsData(themeRoot) {
-  const tsPath = path.join(themeRoot, 'cms', 'products.ts');
+  const scriptPath = findDataModule(path.join(themeRoot, 'cms', 'products'));
   const jsonPath = path.join(themeRoot, 'cms', 'products.json');
 
-  if (fs.existsSync(tsPath)) {
+  if (scriptPath) {
     try {
-      const code = fs.readFileSync(tsPath, 'utf8');
+      const code = fs.readFileSync(scriptPath, 'utf8');
       const ast = parseSource(code);
       let extracted = null;
 
@@ -83,7 +84,7 @@ export function loadProductsData(themeRoot) {
       if (Array.isArray(extracted)) return extracted;
       if (extracted && Array.isArray(extracted.products)) return extracted.products;
     } catch (e) {
-      console.warn(`⚠️  [ForgeWP Seed] Could not load ${tsPath}: ${e.message}`);
+      console.warn(`⚠️  [ForgeWP Seed] Could not load ${scriptPath}: ${e.message}`);
     }
   }
 

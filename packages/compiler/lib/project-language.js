@@ -52,6 +52,30 @@ export function findFileWithExtensions(
   return null;
 }
 
+/** Extensions of React source files. TypeScript wins when both exist. */
+export const COMPONENT_EXTENSIONS = ['.tsx', '.jsx', '.ts', '.js'];
+
+/** True for any script or component source file name: `.ts`, `.tsx`, `.js`, `.jsx`. */
+export function isSourceFile(fileName) {
+  return /\.[jt]sx?$/.test(fileName);
+}
+
+/**
+ * Path of a component source file in whichever extension the project uses.
+ * Returns the `.tsx` path when no variant exists, so callers can still name it.
+ *
+ * @param {string} basePathWithoutExt
+ * @returns {string}
+ */
+export function resolveComponentFile(basePathWithoutExt) {
+  return findFileWithExtensions(basePathWithoutExt, COMPONENT_EXTENSIONS) || `${basePathWithoutExt}.tsx`;
+}
+
+/** Path of a `cms/` data module (`.ts`, `.mjs` or `.js`), or null. */
+export function findDataModule(basePathWithoutExt) {
+  return findFileWithExtensions(basePathWithoutExt, ['.ts', '.mjs', '.js']);
+}
+
 /**
  * Detect whether a ForgeWP project is authored in TypeScript or JavaScript.
  *

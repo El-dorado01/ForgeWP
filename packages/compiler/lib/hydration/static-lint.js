@@ -4,6 +4,7 @@ import { ts, createInteractivityChecker } from "./is-interactive.js";
 import { scanForHydrationIslandsWithProps } from "./islands-scanner.js";
 import { loadMockData } from "../functions/seed-mock-data.js";
 import { loadProductsData } from "../functions/seed-products.js";
+import { isSourceFile } from "../project-language.js";
 
 /**
  * True when the file would be static (no island) if its useWpQuery calls were
@@ -150,9 +151,9 @@ export function runStaticLintChecks(themeRoot) {
   const pagesDir = path.join(themeRoot, "src", "app", "pages");
   if (existsSync(pagesDir)) {
     try {
-      const pageFiles = readdirSync(pagesDir).filter(f => f.endsWith(".tsx"));
+      const pageFiles = readdirSync(pagesDir).filter(isSourceFile);
       for (const pf of pageFiles) {
-        const pageName = pf.replace(".tsx", "");
+        const pageName = pf.replace(/\.[jt]sx?$/, "");
         if (pageName.startsWith("Single")) {
           continue;
         }
@@ -176,7 +177,7 @@ export function runStaticLintChecks(themeRoot) {
         const fullPath = path.join(dir, item.name);
         if (item.isDirectory()) {
           collectFilesRecursive(fullPath);
-        } else if (item.isFile() && (item.name.endsWith(".tsx") || item.name.endsWith(".ts"))) {
+        } else if (item.isFile() && isSourceFile(item.name)) {
           filesToScan.push(fullPath);
         }
       }
@@ -202,7 +203,7 @@ export function runStaticLintChecks(themeRoot) {
       const lines = content.split("\n");
 
       // 1. Metadata Checks (Only for page files)
-      const isPage = path.basename(filePath).startsWith("page.tsx") || filePath.includes("pages/");
+      const isPage = /^page\.[jt]sx?$/.test(path.basename(filePath)) || filePath.includes("pages/");
       if (isPage) {
         const hasWpHead = content.includes("<WpHead") || content.includes("<WpHead\b");
         if (!hasWpHead) {

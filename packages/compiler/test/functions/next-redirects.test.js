@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { toNextRedirects, withForgeWP } from '../../../react/src/next.ts';
+import { toNextRedirects, withForgeWP } from '../../../react/src/next.js';
 import {
   buildRouteCapabilityManifest,
   evaluateTargetCompatibility,

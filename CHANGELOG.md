@@ -10,6 +10,35 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-23: compiler 0.6.14, react 0.6.8, create-forgewp 0.6.13 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.13 → **0.6.14** |
+| `@forgewp/react` | 0.6.7 → **0.6.8** |
+| `create-forgewp` | 0.6.12 → **0.6.13** |
+
+JavaScript projects (`create-forgewp --js`) work again, from local preview to export. TypeScript
+projects need no changes; update with `pnpm update @forgewp/compiler @forgewp/react`.
+
+### Fixes
+
+- **React/Vite projects created with `--js` can be exported.** `forgewp export` only looked for
+  `src/app/page.tsx` and stopped with "Cannot find module". Pages, templates, layouts, headers,
+  interactive components, editable schemas and the files in `cms/` now work the same in `.jsx`/`.js`
+  as in `.tsx`/`.ts`.
+- **Interactive components hydrate in JavaScript projects.** Finding them needs the `typescript`
+  package, which a JavaScript project doesn't install, so the compiler now brings its own.
+- **Next.js projects created with `--js` start and export.** `next.config.mjs` stopped with "Stripping
+  types is currently unsupported for files under node_modules", so `@forgewp/react/next` is now
+  published as JavaScript with separate types.
+- **Dev preview in JavaScript projects** uses the colors and fonts from `wp.config.js`, and the
+  sample products, users and roles from `cms/*.js`.
+- **`create-forgewp --js` converts the starters correctly.** The conversion broke the Auth sign-up and
+  login forms, removed `'use client'` from the Next.js components, reversed the D key theme switch and
+  stopped `routes.jsx` from finding the files in `layouts/`. In a project you already created, compare
+  those files with a new `--js` project.
+
 ## 2026-12-23: compiler 0.6.13 patch
 
 | Package | Version |

@@ -91,7 +91,7 @@ function pagesSinglePostType(name, source) {
   const postType = /\bpostType\s*:\s*['"]([^'"]+)['"]/.exec(pageConfig)?.[1];
   const exportTemplate = !/\bexportTemplate\s*:\s*false\b/.test(pageConfig);
   try {
-    const intent = resolvePageTemplateIntent(name.replace(/\.jsx$/, '.tsx'), { postType, exportTemplate });
+    const intent = resolvePageTemplateIntent(name, { postType, exportTemplate });
     return intent.kind === 'single' ? intent.singleSlug : null;
   } catch {
     return null; // The export itself reports an invalid post type key.

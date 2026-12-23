@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
+import { findFileWithExtensions, isSourceFile } from "../project-language.js";
 
 /**
  * Scans for `defineEditable` schemas used as page/template ACF field groups.
@@ -38,7 +39,7 @@ export function scanForEditableSchemas(themeRoot) {
           // sections/ hold block-level schemas; not page ACF groups
           if (item.name === "sections") continue;
           collectFilesRecursive(fullPath);
-        } else if (item.isFile() && (item.name.endsWith(".tsx") || item.name.endsWith(".ts"))) {
+        } else if (item.isFile() && isSourceFile(item.name)) {
           filesToScan.push(fullPath);
         }
       }
@@ -130,13 +131,7 @@ function parseComposedPageEditable(pageFilePath, content) {
 
   for (const entry of sections) {
     if (!entry || typeof entry.section !== "string") continue;
-    const sectionPath = path.join(sectionsDir, `${entry.section}.ts`);
-    const sectionPathTsx = path.join(sectionsDir, `${entry.section}.tsx`);
-    const resolved = existsSync(sectionPath)
-      ? sectionPath
-      : existsSync(sectionPathTsx)
-        ? sectionPathTsx
-        : null;
+    const resolved = findFileWithExtensions(path.join(sectionsDir, entry.section), ['.ts', '.tsx', '.js', '.jsx']);
     if (!resolved) {
       console.warn(`[Schema Scanner] Missing section file for "${entry.section}" (expected under ${sectionsDir})`);
       continue;

@@ -62,19 +62,17 @@ export function stripTsFromTsx(code) {
   out = out.replace(/^\s*import\s+type\s+[^;\n]+;?\s*\n?/gm, '');
 
   // 2. Remove inline `type ` specifiers inside named imports: `import { useState, type FormEvent } from 'react'`
+  // (the whole statement goes when every specifier was a type)
   out = out.replace(
-    /import\s*\{([^}]+)\}\s*from/g,
-    (match, specifiers) => {
+    /import\s*\{([^}]+)\}\s*from(\s*(?:'[^'\n]+'|"[^"\n]+");?[ \t]*\n?)/g,
+    (match, specifiers, source) => {
       const cleaned = specifiers
         .split(',')
         .map((s) => s.trim())
         .filter((s) => s && !/^type\s+/.test(s));
-      if (cleaned.length === 0) return '';
-      return `import { ${cleaned.join(', ')} } from`;
+      return cleaned.length ? `import { ${cleaned.join(', ')} } from${source}` : '';
     },
   );
-  // Clean up any empty import statements left if all specifiers were `type`
-  out = out.replace(/^\s*['"][^'"]+['"];?\s*$/gm, '');
 
   // 3. Remove `export interface Name { ... }` / `interface Name { ... }` blocks (balanced braces)
   out = stripBalancedDeclarations(out, /^(?:export\s+)?interface\s+[A-Za-z_$][\w$]*(?:\s+extends\s+[^{]+)?\s*\{/gm);
@@ -89,11 +87,8 @@ export function stripTsFromTsx(code) {
     (match, importExportLine) => (importExportLine ? importExportLine : ''),
   );
 
-  // 6. Remove React hook / call generics: `useState<...>(`, `import.meta.glob<...>(`
-  out = out.replace(
-    /\b(useState|useRef|useCallback|useMemo|useReducer|createContext|forwardRef|glob)<((?:[^<>\n]|<[^<>\n]*>)*)>\s*\(/g,
-    '$1(',
-  );
+  // 6. Remove React hook / call generics, on one line or several: `useState<...>(`, `import.meta.glob<...>(`
+  out = stripCallGenerics(out);
 
   // 7. Remove variable type annotations: `const foo: Type =`
   out = out.replace(
@@ -111,6 +106,7 @@ export function stripTsFromTsx(code) {
       if (!inner.includes(':')) return match;
       // Skip object literals like `({ a: 1 })`
       if (inner.trim().startsWith('{')) return match;
+      let changed = false;
       const parts = inner.split(',').map((part) => {
         const trimmed = part.trim();
         // Match `paramName?: Type` or `paramName: Type = default`
@@ -118,17 +114,18 @@ export function stripTsFromTsx(code) {
           /^(\.\.\.)?([A-Za-z_$][\w$]*)(\?)?\s*:\s*[^=]+(\s*=\s*[\s\S]+)?$/,
         );
         if (!m) return part;
+        changed = true;
         return `${m[1] || ''}${m[2]}${m[4] || ''}`;
       });
-      return `(${parts.join(', ')})`;
+      return changed ? `(${parts.join(', ')})` : match;
     },
   );
 
   // 10. Remove function return type annotations: `): React.ReactNode {` or `): Promise<...> {`
   out = out.replace(/\)\s*:\s*[A-Za-z_$][\w$.<>,\s|[\]{}:?]+(?=\s*(?:\{|=>))/g, ')');
 
-  // 11. Remove non-null assertions like `document.getElementById('root')!`
-  out = out.replace(/\)\s*!/g, ')');
+  // 11. Remove non-null assertions like `document.getElementById('root')!`, never `) !== x`
+  out = out.replace(/\)\s*!(?!=)/g, ')');
 
   // 12. Normalize `.tsx` / `.ts` relative import specifiers if any
   out = out.replace(/(from\s+['"][^'"]+)\.tsx(['"])/g, '$1.jsx$2');
@@ -139,6 +136,29 @@ export function stripTsFromTsx(code) {
 
   out = out.replace(/\n{3,}/g, '\n\n');
   return out.trimStart();
+}
+
+const GENERIC_CALLS = /\b(?:useState|useRef|useCallback|useMemo|useReducer|createContext|forwardRef|glob)</g;
+
+/** Removes the balanced `<...>` between a known call and its `(`. `=>` inside a type does not close it. */
+function stripCallGenerics(source) {
+  let out = '';
+  let last = 0;
+  for (const match of source.matchAll(GENERIC_CALLS)) {
+    const open = match.index + match[0].length - 1;
+    if (open < last) continue;
+    let depth = 0;
+    let end = open;
+    for (; end < source.length; end++) {
+      if (source[end] === '<') depth++;
+      else if (source[end] === '>' && source[end - 1] !== '=' && --depth === 0) break;
+    }
+    const call = /^\s*\(/.exec(source.slice(end + 1, end + 50));
+    if (!call) continue;
+    out += `${source.slice(last, open)}(`;
+    last = end + 1 + call[0].length;
+  }
+  return out + source.slice(last);
 }
 
 function stripBalancedDeclarations(source, startRegex) {
