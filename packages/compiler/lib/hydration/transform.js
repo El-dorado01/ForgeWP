@@ -115,6 +115,35 @@ export function transformThemeFile(code, id, themeRoot) {
       return replacements.some(r => start >= r.start && end <= r.end);
     }
 
+    /** The author's own `<Hydrate>` when `node` is its direct child. */
+    function getExplicitHydrate(node) {
+      const parent = node.parent;
+      return parent &&
+        parent.kind === ts.SyntaxKind.JsxElement &&
+        parent.openingElement.tagName.getText(sourceFile) === 'Hydrate'
+        ? parent.openingElement
+        : null;
+    }
+
+    function addIsland(node, tagName, resolvedPath) {
+      const start = node.getStart(sourceFile);
+      const end = node.getEnd();
+      if (isWithinExistingReplacement(start, end)) return false;
+      const rootInfo = getComponentRootClassName(resolvedPath);
+      replacements.push({
+        start,
+        end,
+        explicitHydrate: getExplicitHydrate(node),
+        kebabName: tagName.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase(),
+        needsAuth: doesComponentUseAuthHooks(resolvedPath),
+        rawText: transformedCode.substring(start, end),
+        rootClassName: rootInfo.resolvable ? rootInfo.className : null,
+        slotChildren: node.kind === ts.SyntaxKind.JsxElement,
+        needsProviders: fileImportsProvider(resolvedPath, layoutProviders),
+      });
+      return true;
+    }
+
     function findJsxElements(node) {
       // 1. Full JSX element with children <Foo>...</Foo>
       if (node.kind === ts.SyntaxKind.JsxElement) {
@@ -132,26 +161,7 @@ export function transformThemeFile(code, id, themeRoot) {
               const resolvedPath = resolveImportPath(path.dirname(id), importPath, themeRoot);
               const interactive = resolvedPath ? isExportInteractive(resolvedPath, tagName) : false;
               if (resolvedPath && interactive) {
-                const start = node.getStart(sourceFile);
-                const end = node.getEnd();
-                if (!isWithinExistingReplacement(start, end)) {
-                  const rawElementText = transformedCode.substring(start, end);
-                  const kebabName = tagName.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-                  const needsAuth = doesComponentUseAuthHooks(resolvedPath);
-                  const rootInfo = getComponentRootClassName(resolvedPath);
-                  replacements.push({
-                    start,
-                    end,
-                    tagName,
-                    kebabName,
-                    needsAuth,
-                    rawText: rawElementText,
-                    rootClassName: rootInfo.resolvable ? rootInfo.className : null,
-                    slotChildren: node.kind === ts.SyntaxKind.JsxElement,
-                    needsProviders: fileImportsProvider(resolvedPath, layoutProviders),
-                  });
-                  return;
-                }
+                if (addIsland(node, tagName, resolvedPath)) return;
               }
             }
           }
@@ -173,26 +183,7 @@ export function transformThemeFile(code, id, themeRoot) {
               const resolvedPath = resolveImportPath(path.dirname(id), importPath, themeRoot);
               const interactive = resolvedPath ? isExportInteractive(resolvedPath, tagName) : false;
               if (resolvedPath && interactive) {
-                const start = node.getStart(sourceFile);
-                const end = node.getEnd();
-                if (!isWithinExistingReplacement(start, end)) {
-                  const rawElementText = transformedCode.substring(start, end);
-                  const kebabName = tagName.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-                  const needsAuth = doesComponentUseAuthHooks(resolvedPath);
-                  const rootInfo = getComponentRootClassName(resolvedPath);
-                  replacements.push({
-                    start,
-                    end,
-                    tagName,
-                    kebabName,
-                    needsAuth,
-                    rawText: rawElementText,
-                    rootClassName: rootInfo.resolvable ? rootInfo.className : null,
-                    slotChildren: node.kind === ts.SyntaxKind.JsxElement,
-                    needsProviders: fileImportsProvider(resolvedPath, layoutProviders),
-                  });
-                  return;
-                }
+                if (addIsland(node, tagName, resolvedPath)) return;
               }
             }
           }
@@ -214,28 +205,55 @@ export function transformThemeFile(code, id, themeRoot) {
     let needsAuthImport = false;
 
     for (const rep of replacements) {
+      let inner = rep.rawText;
+      if (rep.needsAuth) {
+        inner = `<WpAuthProvider>${inner}</WpAuthProvider>`;
+        needsAuthImport = true;
+      }
+
+      if (rep.explicitHydrate) {
+        // The author already placed the boundary. A second one inside it would
+        // make the author's wrapper an island of its own (named "hydrate", with
+        // no chunk) and lose its trigger, so complete that wrapper instead.
+        const written = new Set(
+          rep.explicitHydrate.attributes.properties
+            .filter((p) => p.name)
+            .map((p) => p.name.getText(sourceFile))
+        );
+        const added = [
+          ["id", ` id="${rep.kebabName}"`],
+          ["slotChildren", rep.slotChildren ? " slotChildren" : ""],
+          ["needsProviders", rep.needsProviders ? " needsProviders" : ""],
+        ]
+          .filter(([name]) => !written.has(name))
+          .map(([, text]) => text)
+          .join("");
+        // Right after the tag name, so spread props can still override.
+        const at = rep.explicitHydrate.tagName.getEnd();
+        transformedCode =
+          transformedCode.substring(0, at) +
+          added +
+          transformedCode.substring(at, rep.start) +
+          inner +
+          transformedCode.substring(rep.end);
+        continue;
+      }
+
       const classAttr = rep.rootClassName
         ? ` className={${JSON.stringify(rep.rootClassName)}}`
         : "";
       const slotAttr = rep.slotChildren ? " slotChildren" : "";
       const providersAttr = rep.needsProviders ? " needsProviders" : "";
-      let wrapped = `<Hydrate id="${rep.kebabName}"${classAttr}${slotAttr}${providersAttr}>`;
       needsHydrateImport = true;
-      
-      if (rep.needsAuth) {
-        wrapped += `<WpAuthProvider>${rep.rawText}</WpAuthProvider>`;
-        needsAuthImport = true;
-      } else {
-        wrapped += rep.rawText;
-      }
-      wrapped += `</Hydrate>`;
-
-      transformedCode = transformedCode.substring(0, rep.start) + wrapped + transformedCode.substring(rep.end);
+      transformedCode =
+        transformedCode.substring(0, rep.start) +
+        `<Hydrate id="${rep.kebabName}"${classAttr}${slotAttr}${providersAttr}>${inner}</Hydrate>` +
+        transformedCode.substring(rep.end);
     }
 
     // Prepend imports if necessary
-    const hasHydrateImport = transformedCode.includes('import { Hydrate') || transformedCode.includes('import Hydrate');
-    const hasAuthImport = transformedCode.includes('import { WpAuthProvider') || transformedCode.includes('import WpAuthProvider');
+    const hasHydrateImport = Boolean(imports.Hydrate);
+    const hasAuthImport = Boolean(imports.WpAuthProvider);
 
     let prepends = "";
     if (needsHydrateImport && !hasHydrateImport) {

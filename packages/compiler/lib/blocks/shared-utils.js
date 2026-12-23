@@ -288,3 +288,14 @@ export function findHtmlTagEnd(code, startPos) {
   }
   return -1;
 }
+
+/** WpLink props that steer client-side navigation and are not HTML attributes. */
+export const WP_LINK_ONLY_PROPS = ['replace', 'newTab', 'prefetch'];
+
+/** `<WpLink>`, or `<Link>` when it is ForgeWP's alias (not next/link or a Lucide icon). */
+export function isForgeWpLinkTag(tagName, importMap) {
+  return (
+    tagName === 'WpLink' ||
+    (tagName === 'Link' && importMap?.Link === '@forgewp/react')
+  );
+}

@@ -1,4 +1,9 @@
-import { findHtmlTagEnd, resolveIconToSvgHtml } from "./shared-utils.js";
+import {
+  findHtmlTagEnd,
+  isForgeWpLinkTag,
+  resolveIconToSvgHtml,
+  WP_LINK_ONLY_PROPS,
+} from "./shared-utils.js";
 import { markLegacyFallback, tryParseSource } from "./ast-parser.js";
 import { rewriteAttrRefsSafely } from "./source-sanitize.js";
 
@@ -618,10 +623,10 @@ function generateFromRealJsxNode(node, code, blockSettings) {
     return `createElement("img", Object.assign(${propsStr}, { src: forgeWpResolveEditorImage(${sourceExpr}), alt: forgeWpEditorImageAlt(${sourceExpr}, ${props.alt || '""'}) }))`;
   }
 
-  if (tagName === 'WpLink') {
+  if (isForgeWpLinkTag(tagName, blockSettings?.importMap)) {
     const props = {};
     for (const [key, value] of Object.entries(attributes)) {
-      if (key === 'newTab' || key === 'prefetch') continue;
+      if (WP_LINK_ONLY_PROPS.includes(key)) continue;
       if (value === true || value === '') {
         props[key] = 'true';
       } else if (typeof value === 'string' && value.startsWith('{') && value.endsWith('}')) {

@@ -686,7 +686,7 @@ export const freshRestoresStarter = true;
 export async function onFresh(themeRoot) {
 
   const routesContent = `import type { ComponentType, ReactNode } from "react";
-import { Route, Switch } from "@forgewp/react";
+import { Route, Switch, WpLink } from "@forgewp/react";
 import * as HomePage from "./page";
 
 /**
@@ -780,7 +780,7 @@ export default function AppRoutes() {
             <h1 className="text-4xl font-bold font-serif text-zinc-950">404</h1>
             <p className="mt-2 text-zinc-600">Page not found locally.</p>
             <div className="mt-4 flex flex-col items-center gap-2 text-sm">
-              <a href="/" className="text-brand font-semibold hover:underline">← Go back home</a>
+              <WpLink href="/" className="text-brand font-semibold hover:underline">← Go back home</WpLink>
             </div>
           </div>
         ))}
@@ -1680,7 +1680,7 @@ export function onMakeLoop(
     customFieldsMarkup = `{/* No custom fields registered in mock-data.json. Add fields by running forgewp make:post-type */}\n            <p className="text-xs text-zinc-500 font-mono italic">No custom fields configured for post type: ${postType}</p>`;
   }
 
-  const loopTemplate = `import { WpQueryLoop, useWpTitle, useWpFeaturedImage, useWpExcerpt, useWpPermalink, useWpCustomField } from "@forgewp/react";
+  const loopTemplate = `import { WpLink, WpQueryLoop, useWpTitle, useWpFeaturedImage, useWpExcerpt, useWpPermalink, useWpCustomField } from "@forgewp/react";
 
 /**
  * ⚡ ForgeWP Custom Post Type Loop — "${pascalCase}"
@@ -1719,7 +1719,7 @@ export default function ${pascalCase}() {
                   />
                 </div>
                 <h3 className="text-2xl font-black text-slate-900 uppercase tracking-tight leading-none mb-3 hover:text-primary transition-colors">
-                  <a href={useWpPermalink()}>{useWpTitle()}</a>
+                  <WpLink href={useWpPermalink()}>{useWpTitle()}</WpLink>
                 </h3>
                 <p className="text-sm text-slate-500 font-sans leading-relaxed mb-6">
                   {useWpExcerpt()}

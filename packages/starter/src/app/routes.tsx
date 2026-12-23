@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { Route, Switch } from "@forgewp/react";
+import { Route, Switch, WpLink } from "@forgewp/react";
 import * as HomePage from "./page";
 
 /**
@@ -93,7 +93,7 @@ export default function AppRoutes() {
             <h1 className="text-4xl font-bold font-serif text-zinc-950">404</h1>
             <p className="mt-2 text-zinc-600">Page not found locally.</p>
             <div className="mt-4 flex flex-col items-center gap-2 text-sm">
-              <a href="/" className="text-brand font-semibold hover:underline">← Go back home</a>
+              <WpLink href="/" className="text-brand font-semibold hover:underline">← Go back home</WpLink>
             </div>
           </div>
         ))}
