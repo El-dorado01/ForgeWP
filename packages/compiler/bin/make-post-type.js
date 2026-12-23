@@ -7,6 +7,8 @@ import { createUi } from '../lib/terminal-ui.js';
 import readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { getProjectExtensions } from "../lib/project-language.js";
+import { loadMockData } from "../lib/functions/seed-mock-data.js";
+import { makeSingle } from "../lib/make-single.js";
 
 const ui = createUi();
 const { c } = ui;
@@ -47,7 +49,13 @@ if (!cleanName) {
   process.exit(1);
 }
 
+if (cleanName.length > 20) {
+  console.error(ui.errorBlock(`"${cleanName}" is too long for a post type name.`, "WordPress allows up to 20 characters."));
+  process.exit(1);
+}
+
 const projectRoot = process.cwd();
+const skipSingle = args.includes("--no-single");
 const { scriptExt } = getProjectExtensions(projectRoot);
 const wpDir = path.join(projectRoot, "cms");
 const existingScriptMock = ["mock-data.ts", "mock-data.js", "mock-data.mjs"].find((name) =>
@@ -102,6 +110,7 @@ const dateStr = new Date().toLocaleDateString("en-US", { year: "numeric", month:
 const seedItems = [
   {
     id: 1,
+    slug: `sample-${cleanName}-item-1`,
     title: `Sample ${cleanTitle} Item 1`,
     excerpt: `This is a custom ${cleanName} post seeded dynamically via ForgeWP CLI.`,
     content: `<p>Welcome to your new custom <strong>${cleanName}</strong> post template! Edit this in ${activeFile}.</p>`,
@@ -112,6 +121,7 @@ const seedItems = [
   },
   {
     id: 2,
+    slug: `sample-${cleanName}-item-2`,
     title: `Sample ${cleanTitle} Item 2`,
     excerpt: `This is another custom ${cleanName} post seeded dynamically via ForgeWP CLI.`,
     content: `<p>This is the second custom post for the ${cleanName} post type.</p>`,
@@ -122,16 +132,24 @@ const seedItems = [
   }
 ];
 
+// A slug with a dash (case-study) must be quoted to be a valid object key.
+const mockDataKey = /^[a-z_][a-z0-9_]*$/.test(cleanName) ? cleanName : JSON.stringify(cleanName);
+
 if (isTs) {
   if (existsSync(mockDataTsPath)) {
     let content = readFileSync(mockDataTsPath, "utf8");
-    if (content.includes(`"${cleanName}":`) || content.includes(`${cleanName}:`)) {
+    const existing = loadMockData(projectRoot);
+    const alreadyExists = Object.keys(existing).length > 0
+      ? Object.hasOwn(existing, cleanName)
+      : content.includes(`"${cleanName}":`) || content.includes(`${cleanName}:`);
+    if (alreadyExists) {
       console.warn(`\n${ui.warn(`Post type "${cleanName}" already exists`, activeFile)}`);
-      console.log(`${ui.detail("Open the file to view or edit its fields.")}\n`);
+      console.log(ui.detail("Open the file to view or edit its fields."));
+      console.log(`${ui.detail(`To create its single page, run ${ui.command(`pnpm forgewp make:single ${cleanName}`)}`)}\n`);
       process.exit(0);
     }
 
-    const snippet = `  ${cleanName}: ${JSON.stringify(seedItems, null, 4).replace(/^/gm, "  ").trim()},\n`;
+    const snippet = `  ${mockDataKey}: ${JSON.stringify(seedItems, null, 4).replace(/^/gm, "  ").trim()},\n`;
     if (content.includes("defineWpPosts({")) {
       content = content.replace("defineWpPosts({", "defineWpPosts({\n" + snippet);
     } else if (content.lastIndexOf("};") !== -1) {
@@ -142,7 +160,7 @@ if (isTs) {
     }
     writeFileSync(mockDataTsPath, content, "utf8");
   } else {
-    const defaultTs = `import { defineWpPosts } from '@forgewp/react';\n\nexport const mockData = defineWpPosts({\n  post: [],\n  ${cleanName}: ${JSON.stringify(seedItems, null, 4).replace(/^/gm, "  ").trim()}\n});\n\nexport default mockData;\n`;
+    const defaultTs = `import { defineWpPosts } from '@forgewp/react';\n\nexport const mockData = defineWpPosts({\n  post: [],\n  ${mockDataKey}: ${JSON.stringify(seedItems, null, 4).replace(/^/gm, "  ").trim()}\n});\n\nexport default mockData;\n`;
     writeFileSync(mockDataTsPath, defaultTs, "utf8");
   }
 } else {
@@ -158,7 +176,8 @@ if (isTs) {
 
   if (mockData[cleanName]) {
     console.warn(`\n${ui.warn(`Post type "${cleanName}" already exists`, "cms/mock-data.json")}`);
-    console.log(`${ui.detail("Open the file to view or edit its fields.")}\n`);
+    console.log(ui.detail("Open the file to view or edit its fields."));
+    console.log(`${ui.detail(`To create its single page, run ${ui.command(`pnpm forgewp make:single ${cleanName}`)}`)}\n`);
     process.exit(0);
   }
 
@@ -169,6 +188,15 @@ if (isTs) {
 const suggestedField = customFieldsList.length > 0 ? customFieldsList[0] : "client_name";
 
 console.log(`\n${ui.created("post type", cleanName, activeFile)}`);
+if (!skipSingle) {
+  try {
+    const single = await makeSingle(projectRoot, { postType: cleanName, ui });
+    if (!single.ok) console.log(ui.info("No single page created", single.message));
+  } catch (err) {
+    console.log(ui.warn("Could not create the single page", err.message));
+  }
+  console.log("");
+}
 console.log(ui.detail("Seeded with two sample posts. Query them in a page:"));
 console.log(`      ${ui.command(`<WpQueryLoop postType="${cleanName}" postsPerPage={2}>`)}`);
 console.log(`        ${ui.command(`<h3>{useWpTitle()}</h3>`)}`);

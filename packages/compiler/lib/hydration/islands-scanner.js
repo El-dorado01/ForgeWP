@@ -8,6 +8,7 @@ import {
 } from './is-interactive.js';
 import { getComponentRootClassName } from './root-class-extractor.js';
 import { tryParseSource } from '../blocks/ast-parser.js';
+import { POST_TYPE_DIR } from '../template-discovery.js';
 
 /**
  * `content` with every comment replaced by spaces (newlines kept, so offsets
@@ -333,6 +334,7 @@ export function scanForHydrationIslands(themeRoot) {
   const pageDirs = [
     path.join(themeRoot, 'src', 'app'),
     path.join(themeRoot, 'src', 'app', 'pages'),
+    path.join(themeRoot, 'src', 'app', POST_TYPE_DIR),
   ];
   for (const pDir of pageDirs) {
     if (existsSync(pDir)) {
@@ -569,6 +571,7 @@ export function scanForHydrationIslandsWithProps(themeRoot) {
   const pageDirs2 = [
     path.join(themeRoot, 'src', 'app'),
     path.join(themeRoot, 'src', 'app', 'pages'),
+    path.join(themeRoot, 'src', 'app', POST_TYPE_DIR),
   ];
   for (const pDir of pageDirs2) {
     if (existsSync(pDir)) {

@@ -10,6 +10,46 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-23: compiler 0.6.13 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.12 → **0.6.13** |
+
+New projects already accept this version (`^0.6.12`). Existing projects get it with
+`pnpm update @forgewp/compiler`; no project files need to change.
+
+### Added
+
+- **`make:post-type` also creates the single page.** `forgewp make:post-type portfolio` now writes
+  the page for one portfolio post and its local preview: `src/app/cpts/single-portfolio.tsx` plus
+  a route in `routes.tsx` for React/Vite, `src/app/portfolio/[slug]/page.tsx` for Next.js. Pass
+  `--no-single` to add only the post type.
+- **`make:single <post-type>`** creates that page for a post type you already have. It never
+  overwrites an existing page, and suggests the closest name for a typo.
+- **`src/app/cpts/` for React/Vite projects.** `single-<type>.tsx` and `archive-<type>.tsx`
+  now have their own folder. Files directly in `src/app` still export; `doctor` and `export` point
+  them out, and `forgewp move:cpts` moves them and updates every import. When a template is in
+  both places, the one in `cpts/` is used and you get a warning. `single.tsx`, `archive.tsx`,
+  `404.tsx` and `taxonomy-<name>.tsx` stay in `src/app`. Next.js keeps its route folders.
+- **`doctor` and `export` warn about templates with no post type**, for example
+  `single-projects.tsx` when the post type is `project`. It is a warning, not an error, because a
+  WordPress plugin can register the type.
+
+### Changed
+
+- **`sync:routes` creates the same single page** as `make:single`: one `cpts/single-<type>.tsx` file, with
+  sample data from the preview route. It used to add a second file, `pages/Single<Type>Page.tsx`,
+  which also exported an unused page template. Existing two-file pages keep working, and `--force`
+  leaves them alone.
+
+### Fixes
+
+- **`make:post-type` with a dash in the name** (`case-study`) wrote an unquoted key that broke
+  `cms/mock-data.ts`.
+- **`make:post-type` no longer says a type exists** when the name only matches a field in the mock
+  data, such as `title`. Names over WordPress's 20-character limit are refused up front.
+
 ## 2026-12-23: compiler 0.6.12, react 0.6.7 patch
 
 | Package | Version |

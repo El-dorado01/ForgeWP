@@ -8,6 +8,7 @@ import { createUi } from "../lib/terminal-ui.js";
 import { loadConfig } from "../lib/load-config.js";
 import { loadFrameworkAdapter } from "../lib/framework-adapter.js";
 import { findWpConfigPath } from "../lib/project-language.js";
+import { POST_TYPE_DIR } from "../lib/template-discovery.js";
 
 const ui = createUi();
 const { c } = ui;
@@ -21,6 +22,7 @@ const { c } = ui;
 // Folders the generators (make:*, sync:routes, make:sandbox) create.
 const GENERATED_DIRS = [
   "src/app/pages",
+  `src/app/${POST_TYPE_DIR}`,
   "src/blocks",
   "src/components",
   "src/loops",
