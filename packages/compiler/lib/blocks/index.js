@@ -29,6 +29,7 @@ import {
   transpileJsxInPreamble,
 } from './editor-transpiler.js';
 import {
+  definesBlockFunction,
   extractJsx,
   expandNestedComponentTags,
   inlineIconWrapperTags,
@@ -806,10 +807,10 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
 
           // Extract JSX from save first, then edit as fallback
           let jsx = '';
-          if (code.includes('save:')) {
+          if (definesBlockFunction(code, 'save')) {
             jsx = extractJsx(code, 'save');
           }
-          if (!jsx && code.includes('edit:')) {
+          if (!jsx && definesBlockFunction(code, 'edit')) {
             jsx = extractJsx(code, 'edit');
           }
 
@@ -1035,7 +1036,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
             // default and shouldn't by themselves flip a simple/static block from
             // ServerSideRender (which just runs the real render.php for its editor
             // preview) into the live customEditJsx canvas.
-            if (!editJsx && code.includes('edit:')) {
+            if (!editJsx && definesBlockFunction(code, 'edit')) {
               const sharedEdit = extractJsx(code, 'edit');
               if (sharedEdit && sharedEdit.trim() !== 'null') {
                 editJsx = sharedEdit;

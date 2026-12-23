@@ -1,6 +1,11 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { findHtmlTagEnd, resolveIconToSvgHtml } from './shared-utils.js';
+import {
+  findHtmlTagEnd,
+  isForgeWpLinkTag,
+  resolveIconToSvgHtml,
+  WP_LINK_ONLY_PROPS,
+} from './shared-utils.js';
 import { readComponentSource } from '../hydration/is-interactive.js';
 import { tryParseSource, traverse, markLegacyFallback } from './ast-parser.js';
 
@@ -148,6 +153,28 @@ export function extractJsx(code, propertyName) {
   // the entire known theme surface). Marker stays as a field signal.
   markLegacyFallback('php-transpiler:extractJsx-would-have-tried-legacy');
   return null;
+}
+
+/**
+ * True when `code` defines `name` as a block function, either as a property
+ * (`edit: () => …`) or as a method (`edit() { … }`).
+ */
+export function definesBlockFunction(code, name) {
+  if (code.includes(`${name}:`)) return true;
+  if (!code.includes(name)) return false;
+  const ast = tryParseSource(code);
+  if (!ast) return false;
+  let found = false;
+  traverse(ast, {
+    ObjectMethod(path) {
+      const { key, computed } = path.node;
+      if (!computed && (key.name === name || key.value === name)) {
+        found = true;
+        path.stop();
+      }
+    },
+  });
+  return found;
 }
 
 function isJsxNode(node) {
@@ -4794,7 +4821,13 @@ function emitPhpNode(node, code, blockSettings, context) {
     );
 
   const isPascalCase = /^[A-Z]/.test(tagName);
-  if (isPascalCase && context.importMap[tagName] && context.themeRoot) {
+  const isForgeWpLink = isForgeWpLinkTag(tagName, context.importMap);
+  if (
+    isPascalCase &&
+    !isForgeWpLink &&
+    context.importMap[tagName] &&
+    context.themeRoot
+  ) {
     const classAttr = findPhpAttr(attrs, 'className');
     let classNameStr = '';
     if (classAttr && classAttr.valueNode) {
@@ -4833,7 +4866,7 @@ function emitPhpNode(node, code, blockSettings, context) {
     }
   }
 
-  if (tagName === 'WpLink') {
+  if (isForgeWpLink) {
     const hrefAttr = findPhpAttr(attrs, 'href');
     const classAttr = findPhpAttr(attrs, 'className');
     const href =
@@ -4867,7 +4900,18 @@ function emitPhpNode(node, code, blockSettings, context) {
       blockSettings,
       context,
     );
-    return `<a href="${href}"${cls}>${content}</a>`;
+    const styleAttr = findPhpAttr(attrs, 'style');
+    const style =
+      styleAttr?.valueNode?.type === 'ObjectExpression'
+        ? ` ${emitPhpStyleAttr(styleAttr.valueNode, code, context)}`
+        : '';
+    const rest = emitPhpAttrsExcluding(
+      attrs,
+      code,
+      context,
+      new Set(['href', 'style', ...WP_LINK_ONLY_PROPS]),
+    );
+    return `<a href="${href}"${cls}${rest}${style}>${content}</a>`;
   }
   if (tagName === 'Button') {
     const classAttr = findPhpAttr(attrs, 'className');

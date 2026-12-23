@@ -10,6 +10,35 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-23: compiler 0.6.15, create-forgewp 0.6.14 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.14 → **0.6.15** |
+| `create-forgewp` | 0.6.13 → **0.6.14** |
+
+Existing projects: update with `pnpm update @forgewp/compiler`, then export again.
+
+### Fixes
+
+- **Links in blocks keep their settings.** Inside a block, `<WpLink>` exported only `href` and
+  `className`; `target`, `rel`, `style`, `id` and `aria-*` were lost. The `<Link>` alias exported its
+  text without a link. Both now export like a plain `<a>`.
+- **An explicit `<Hydrate>` works on its own.** `<Hydrate trigger="click"><Menu /></Hydrate>` around a
+  component ForgeWP also detects as interactive got a second, automatic boundary inside it. On the home
+  page the export failed with "missing compiled chunk for island(s): hydrate"; in page templates the
+  component did not become interactive. The boundary you write is now the only one, with your `trigger`,
+  `media` and other props.
+- **Importing `Hydrate` after another name** (`import { WpLink, Hydrate }`) no longer adds a second
+  import of it.
+- **Blocks can write `edit` and `save` as methods.** `edit({ attributes }) { … }` exported part of its
+  source code into the page. It now exports the same as `edit: ({ attributes }) => …`.
+
+### Changed
+
+- The starter's "Go back home" link and the card from `forgewp make:loop` use `<WpLink>`, so they
+  change pages without a reload in the local preview.
+
 ### Removed
 
 - **Leftover `WpLoop` code** (`@forgewp/compiler`). `WpLoop` was only left in the old
