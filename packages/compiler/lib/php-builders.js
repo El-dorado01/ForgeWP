@@ -600,7 +600,7 @@ export function buildArchivePhp() {
   return `<?php
 /**
  * Archive template — category, tag, date, and author archives.
- * Loads the ForgeWP compiled archive.html which contains the WpLoop.
+ * Loads the ForgeWP compiled archive.html which contains the post loop.
  *
  * @package forgewp
  */

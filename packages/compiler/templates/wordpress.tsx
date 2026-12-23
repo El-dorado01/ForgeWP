@@ -1287,24 +1287,6 @@ export function WpQueryLoop({
   );
 }
 
-// ── WpLoop — simple all-posts loop (no postType arg) ─────────────────────────
-
-export function WpLoop({ children }: { children: React.ReactNode }) {
-  if (IS_DEV) {
-    const posts = (getDevMockPosts() as any)?.post || [];
-    return <_WpQueryLoop posts={posts}>{children}</_WpQueryLoop>;
-  }
-  return (
-    <>
-      {/* @ts-ignore */}
-      <forgewp-loop-start />
-      {children}
-      {/* @ts-ignore */}
-      <forgewp-loop-end />
-    </>
-  );
-}
-
 // ── useWpMenu ────────────────────────────────────────────────────────────────
 
 export function useWpMenu(location: string = 'primary'): {
@@ -1729,14 +1711,6 @@ declare global {
           HTMLElement
         >;
         'forgewp-query-loop-end': React.DetailedHTMLProps<
-          React.HTMLAttributes<HTMLElement>,
-          HTMLElement
-        >;
-        'forgewp-loop-start': React.DetailedHTMLProps<
-          React.HTMLAttributes<HTMLElement>,
-          HTMLElement
-        >;
-        'forgewp-loop-end': React.DetailedHTMLProps<
           React.HTMLAttributes<HTMLElement>,
           HTMLElement
         >;
