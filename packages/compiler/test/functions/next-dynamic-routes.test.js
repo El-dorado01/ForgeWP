@@ -182,7 +182,7 @@ describe('Next.js dynamic App Router routes -> WordPress single.php / archive.ph
       expect(compiledPhp).toContain('<?php if (have_posts()) : while (have_posts()) : the_post(); ?>');
       expect(compiledPhp).toContain('<?php the_permalink(); ?>');
       expect(compiledPhp).toContain('get_the_title()');
-      expect(compiledPhp).toContain('<?php the_excerpt(); ?>');
+      expect(compiledPhp).toContain('get_the_excerpt()');
       expect(compiledPhp).toContain('<?php endwhile;');
     } finally {
       if (prevExport === undefined) delete process.env.FORGEWP_NATIVE_EXPORT;
@@ -470,7 +470,9 @@ function have_posts() { return ($GLOBALS['idx'] + 1) < count($GLOBALS['posts']);
 function the_post() { $GLOBALS['idx']++; $GLOBALS['current'] = $GLOBALS['posts'][$GLOBALS['idx']]; }
 function get_the_title() { return $GLOBALS['current']['title']; }
 function the_content() { echo $GLOBALS['current']['content']; }
-function the_excerpt() { echo $GLOBALS['current']['excerpt']; }
+function get_the_excerpt() { return $GLOBALS['current']['excerpt']; }
+function wp_strip_all_tags($text) { return trim(strip_tags($text)); }
+function esc_html($text) { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
 function the_permalink() { echo $GLOBALS['current']['permalink']; }
 
 function render_tpl($file, $posts) {

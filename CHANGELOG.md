@@ -10,6 +10,30 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-23: compiler 0.6.12, react 0.6.7 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.11 → **0.6.12** |
+| `@forgewp/react` | 0.6.6 → **0.6.7** |
+| `create-forgewp` | 0.6.11 → **0.6.12** |
+
+New projects install `@forgewp/compiler` `^0.6.12` and `@forgewp/react` `^0.6.7`. Existing
+projects get both fixes with `pnpm update @forgewp/compiler @forgewp/react` and a fresh
+`pnpm export`; no project files need to change.
+
+### Fixes
+
+- **Post excerpts keep their styling** (`@forgewp/compiler`). `useWpExcerpt()` exported as
+  `the_excerpt()`, which prints its own `<p>`. Inside the usual
+  `<p className="…">{excerpt}</p>` the browser closed the styled paragraph early, so the
+  excerpt lost its size and colour in WordPress. It now exports as escaped plain text, the same
+  as the dev preview.
+- **Readable post dates in the dev preview** (`@forgewp/react`). `useWpDate()` and
+  `useWpModifiedDate()` showed the raw mock date (`2026-05-10T09:00:00Z`). ISO dates now show as
+  "May 10, 2026", WordPress's default format. Dates written any other way are left alone, and
+  exported themes still use the format from **Settings → General**.
+
 ## 2026-12-21: compiler 0.6.11, react 0.6.6 patch
 
 | Package | Version |

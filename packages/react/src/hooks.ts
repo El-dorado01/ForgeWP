@@ -137,11 +137,28 @@ export function useWpPermalink(): string {
 
 // ── Meta ──────────────────────────────────────────────────────────────────────
 
+/**
+ * Show an ISO date from cms/mock-data the way WordPress prints it with its
+ * default "F j, Y" format. Uses the calendar day as written, so the preview
+ * does not shift with the browser's time zone. Other strings pass through.
+ */
+function formatPostDate(date: string): string {
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(date);
+  if (!iso) return date;
+  const day = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
+  return day.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 export function useWpDate(): string {
   if (isForgeWpCompileTime()) return '__FORGEWP_THE_DATE__';
   const post = useContext(WpPostContext);
   return (
-    post?.date ??
+    (post?.date ? formatPostDate(post.date) : undefined) ??
     new Date().toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
@@ -154,8 +171,9 @@ export function useWpModifiedDate(): string {
   if (isForgeWpCompileTime()) return '__FORGEWP_THE_MODIFIED_DATE__';
   const post = useContext(WpPostContext);
   return (
-    post?.modified ??
-    post?.date ??
+    (post?.modified || post?.date
+      ? formatPostDate(post.modified || post.date)
+      : undefined) ??
     new Date().toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
