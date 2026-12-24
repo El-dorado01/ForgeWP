@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { buildThemeSetupPhp } from './theme-setup.js';
 import { buildRoutingPhp } from './routing.js';
+import { buildCustomizerOptionsPhp, collectCustomizerOptions } from './customizer-options.js';
 import { buildHydrationEnqueuerPhp } from './hydration-enqueuer.js';
 import { buildRestEndpointsPhp } from './rest-endpoints.js';
 import { buildSettingsPagePhp } from './settings-page.js';
@@ -183,52 +184,14 @@ add_filter('rank_math/json_ld', function($data, $jsonld) {
 }
 `;
 
-  // Discover social media options dynamically from config.options
-  let socialKeys = [
-    'facebook',
-    'instagram',
-    'twitter',
-    'youtube',
-    'tiktok',
-    'linkedin',
-    'pinterest',
-  ]; // default fallbacks
-  if (config.options && typeof config.options === 'object') {
-    const optionsKeys = Object.keys(config.options);
-    const discoveredSocials = optionsKeys
-      .filter((k) => k.startsWith('social_'))
-      .map((k) => k.replace(/^social_/, ''));
-    if (discoveredSocials.length > 0) {
-      socialKeys = Array.from(new Set([...socialKeys, ...discoveredSocials]));
-    }
-  }
-
-  let socialSettingsPhp = '';
-  for (const key of socialKeys) {
-    const optionName = `social_${key}`;
-    const capitalizedLabel = key
-      .split('_')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
-    socialSettingsPhp += `
-    // ${optionName}
-    $wp_customize->add_setting(
-        '${optionName}',
-        array(
-            'type'              => 'option',
-            'default'           => '',
-            'sanitize_callback' => 'esc_url_raw',
-        )
-    );
-    $wp_customize->add_control(
-        '${optionName}',
-        array(
-            'label'   => __('${capitalizedLabel} URL', '${config.textDomain}'),
-            'section' => 'forgewp_social_section',
-            'type'    => 'url',
-        )
-    );`;
-  }
+  const customizerOptionsPhp = buildCustomizerOptionsPhp(
+    collectCustomizerOptions(
+      themeRoot,
+      config.options,
+      wpOptions.map(({ name }) => name),
+    ),
+    config.textDomain,
+  );
 
   const uniqueMetaKeys = new Set();
   const metaKeyTypes = {};
@@ -1116,7 +1079,6 @@ ${fieldsPhpLines.join('\n')}
     uniqueMetaKeys,
     metaKeyTypes,
     metaKeysToSkip,
-    socialKeys,
     defaultPasswordResetEmailSubject,
     defaultPasswordResetEmailBody,
     defaultVerificationEmailSubject,
@@ -1133,7 +1095,7 @@ ${fieldsPhpLines.join('\n')}
     pagesPhpArray,
     schemaDefaultsPhp,
     menuItemsPhpArray,
-    socialSettingsPhp,
+    customizerOptionsPhp,
     postTypes,
     resolveFrontPageSeed(themeRoot),
   );

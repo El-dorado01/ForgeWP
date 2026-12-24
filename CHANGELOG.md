@@ -10,6 +10,23 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-25: compiler 0.6.19, create-forgewp 0.6.18 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.18 → **0.6.19** |
+| `create-forgewp` | 0.6.17 → **0.6.18** |
+
+Existing projects: update with `pnpm update @forgewp/compiler`, then export again.
+
+### Fixes
+
+- **Contact and social settings no longer show twice in WordPress** (`@forgewp/compiler`).
+  Every theme added "Contact Information" and "Social Media Accounts" to the Customizer, even when the
+  same options were on Appearance → Theme Options or the theme never used them. Options listed in
+  `cms/site-options` now appear only in Theme Options. A built-in contact or social option that the theme
+  uses without listing it keeps its Customizer control, so it can still be edited. Saved values don't change.
+
 ## 2026-12-24: compiler 0.6.18, create-forgewp 0.6.17 patch
 
 | Package | Version |

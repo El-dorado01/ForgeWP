@@ -20,7 +20,7 @@ export function buildRoutingPhp(
   pagesPhpArray,
   schemaDefaultsPhp,
   menuItemsPhpArray,
-  socialSettingsPhp,
+  customizerOptionsPhp,
   postTypes,
   frontPageSeed = null,
 ) {
@@ -426,100 +426,7 @@ function forgewp_register_theme_customizer_settings($wp_customize): void {
         )
     );
 
-    // ── Social Media Section ──
-    $wp_customize->add_section(
-        'forgewp_social_section',
-        array(
-            'title'       => __('Social Media Accounts', '${config.textDomain}'),
-            'priority'    => 35,
-            'description' => __('Manage your social media profile URLs.', '${config.textDomain}'),
-        )
-    );
-
-${socialSettingsPhp}
-
-    // ── Contact Information Section ──
-    $wp_customize->add_section(
-        'forgewp_contact_section',
-        array(
-            'title'       => __('Contact Information', '${config.textDomain}'),
-            'priority'    => 36,
-            'description' => __('Manage contact details used throughout the site.', '${config.textDomain}'),
-        )
-    );
-
-    // contact_phone
-    $wp_customize->add_setting(
-        'contact_phone',
-        array(
-            'type'              => 'option',
-            'default'           => '',
-            'sanitize_callback' => 'sanitize_text_field',
-        )
-    );
-    $wp_customize->add_control(
-        'contact_phone',
-        array(
-            'label'   => __('Phone Number', '${config.textDomain}'),
-            'section' => 'forgewp_contact_section',
-            'type'    => 'text',
-        )
-    );
-
-    // contact_email
-    $wp_customize->add_setting(
-        'contact_email',
-        array(
-            'type'              => 'option',
-            'default'           => '',
-            'sanitize_callback' => 'sanitize_email',
-        )
-    );
-    $wp_customize->add_control(
-        'contact_email',
-        array(
-            'label'   => __('Email Address', '${config.textDomain}'),
-            'section' => 'forgewp_contact_section',
-            'type'    => 'email',
-        )
-    );
-
-    // contact_address
-    $wp_customize->add_setting(
-        'contact_address',
-        array(
-            'type'              => 'option',
-            'default'           => '',
-            'sanitize_callback' => 'sanitize_textarea_field',
-        )
-    );
-    $wp_customize->add_control(
-        'contact_address',
-        array(
-            'label'   => __('Address', '${config.textDomain}'),
-            'section' => 'forgewp_contact_section',
-            'type'    => 'textarea',
-        )
-    );
-
-    // business_hours
-    $wp_customize->add_setting(
-        'business_hours',
-        array(
-            'type'              => 'option',
-            'default'           => '',
-            'sanitize_callback' => 'sanitize_text_field',
-        )
-    );
-    $wp_customize->add_control(
-        'business_hours',
-        array(
-            'label'   => __('Business Hours', '${config.textDomain}'),
-            'section' => 'forgewp_contact_section',
-            'type'    => 'text',
-        )
-    );
-}
+${customizerOptionsPhp}}
 add_action('customize_register', 'forgewp_register_theme_customizer_settings');
 
 /**
