@@ -1396,6 +1396,28 @@ function liveQueryContext() {
   };
 }
 
+const LOOP_FILTER_WARNING =
+  '[ForgeWP] This <WpQueryLoop> changed its custom field or taxonomy filter in the browser, or appeared after the page loaded. On a WordPress site it cannot load the new posts. For a list that visitors filter, use useWpQuery with a queryId: https://forgewp.dev/core/data-layer/loops-and-queries';
+
+/** Warns in the local preview, where the sample posts hide that WordPress cannot do this. */
+export function useLoopFilterWarning(props: LoopQuery): void {
+  const filter = JSON.stringify([
+    props.metaKey || '',
+    props.metaValue ?? '',
+    props.metaCompare || '=',
+    props.taxTaxonomy || '',
+    props.taxTerms || '',
+    props.postIn || '',
+  ]);
+  const firstFilter = useRef(filter);
+  const warned = useRef(false);
+  useEffect(() => {
+    if (warned.current || props.posts || isWordPress() || filter === firstFilter.current) return;
+    warned.current = true;
+    console.warn(LOOP_FILTER_WARNING);
+  }, [filter, props.posts]);
+}
+
 /**
  * The posts of a <WpQueryLoop> in an interactive component on a WordPress site: the ones the
  * page printed for this exact query, or the result of a request when the query changed in
@@ -1414,9 +1436,7 @@ export function useLiveLoop(props: LoopQuery): WpPost[] | null {
   useEffect(() => {
     if (!live || printed) return;
     if (props.metaKey || props.taxTaxonomy || props.postIn) {
-      console.warn(
-        '[ForgeWP] A <WpQueryLoop> with metaKey, taxTaxonomy or postIn cannot change its query in the browser. Use useWpQuery with a queryId.',
-      );
+      console.warn(LOOP_FILTER_WARNING);
       return;
     }
     let cancelled = false;

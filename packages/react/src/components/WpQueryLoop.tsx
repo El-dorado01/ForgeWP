@@ -1,7 +1,7 @@
 import React from 'react';
 import { WpPostContext } from '../context.js';
 import type { WpPost } from '../types.js';
-import { isWordPress, useLiveLoop } from '../hooks.js';
+import { isWordPress, useLiveLoop, useLoopFilterWarning } from '../hooks.js';
 import { getLoopKey } from '../loop-data.js';
 
 export interface WpQueryLoopProps {
@@ -130,6 +130,7 @@ export function WpQueryLoop(props: WpQueryLoopProps) {
   }
 
   const livePosts = useLiveLoop(props);
+  useLoopFilterWarning(props);
   const parentPost = React.useContext(WpPostContext);
 
   const renderPosts = (list: WpPost[]) => (

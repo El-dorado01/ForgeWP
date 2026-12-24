@@ -10,6 +10,16 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-24: compiler 0.6.16, react 0.6.9, create-forgewp 0.6.15 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.15 → **0.6.16** |
+| `@forgewp/react` | 0.6.8 → **0.6.9** |
+| `create-forgewp` | 0.6.14 → **0.6.15** |
+
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
 ### Fixes
 
 - **Sample images no longer show as broken in the local preview** (`@forgewp/compiler`). The sample
@@ -25,7 +35,7 @@ and a new, empty **Unreleased** section starts above it.
   `@forgewp/compiler`). The page loaded with the right posts, then replaced them with the sample posts
   when the component started. It now keeps them. When a prop such as `categoryName` changes in the
   browser, the loop loads the new posts; use `useWpQuery` with a `queryId` to change a custom field or
-  taxonomy filter there.
+  taxonomy filter there. `pnpm dev` warns in the browser console when a loop does that.
 - **`make:post-type` in a Next.js project** adds two sample images to `public/images/` instead of
   linking to picsum.photos.
 - **No random photo for posts without a featured image.** On a WordPress site, `useWpQuery` posts have an
