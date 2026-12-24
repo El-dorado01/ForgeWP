@@ -1,4 +1,5 @@
-import { fetchLiveQuery } from './live-query.js';
+import { fetchLiveQuery, mapLivePost } from './live-query.js';
+import { getLoopKey, getPrintedLoop, type LoopQuery } from './loop-data.js';
 import {
   useContext,
   useCallback,
@@ -215,7 +216,8 @@ export function useWpCustomField(fieldName: string, defaultValue = ''): string {
   ) {
     return String(post.customFields[fieldName]);
   }
-  return defaultValue || `[custom field: ${fieldName}]`;
+  // The placeholder is for the local preview; PHP prints nothing for an empty field.
+  return defaultValue || (isWordPress() ? '' : `[custom field: ${fieldName}]`);
 }
 
 export function useWpField(fieldName: string, defaultValue = ''): string {
@@ -229,7 +231,7 @@ export function useWpField(fieldName: string, defaultValue = ''): string {
   ) {
     return String(post.customFields[fieldName]);
   }
-  return defaultValue || `[field: ${fieldName}]`;
+  return defaultValue || (isWordPress() ? '' : `[field: ${fieldName}]`);
 }
 
 /**
@@ -1386,6 +1388,65 @@ const activeQueries = new Set<{
   execute: (targetArgs: WpQueryArgs) => Promise<void>;
 }>();
 
+function liveQueryContext() {
+  return {
+    homeUrl: getNativeHomeUrl() || window.location.origin,
+    lang: (window as any).forgeWpLocale || getNativeTranslations()?.currentLanguage,
+    decode: decodeHtmlEntities,
+  };
+}
+
+/**
+ * The posts of a <WpQueryLoop> in an interactive component on a WordPress site: the ones the
+ * page printed for this exact query, or the result of a request when the query changed in
+ * the browser or the loop was not on the page. Null in the local preview.
+ */
+export function useLiveLoop(props: LoopQuery): WpPost[] | null {
+  const live = !props.posts && isWordPress();
+  const key = live ? getLoopKey(props) : '';
+  const postType = props.postType || 'post';
+  const [fetched, setFetched] = useState<{ key: string; posts: WpPost[] } | null>(null);
+  const printed = useMemo(
+    () => (live ? getPrintedLoop(key)?.map((post) => mapLivePost(post, postType, decodeHtmlEntities)) : null),
+    [live, key, postType],
+  );
+
+  useEffect(() => {
+    if (!live || printed) return;
+    if (props.metaKey || props.taxTaxonomy || props.postIn) {
+      console.warn(
+        '[ForgeWP] A <WpQueryLoop> with metaKey, taxTaxonomy or postIn cannot change its query in the browser. Use useWpQuery with a queryId.',
+      );
+      return;
+    }
+    let cancelled = false;
+    fetchLiveQuery(
+      {
+        postType,
+        postsPerPage: props.postsPerPage ?? 3,
+        categoryName: props.categoryName,
+        orderby: props.orderby || undefined,
+        order: props.order,
+        p: props.postId,
+      },
+      1,
+      liveQueryContext(),
+    )
+      .then(({ items }) => {
+        if (!cancelled) setFetched({ key, posts: items });
+      })
+      .catch((error) => console.error('[ForgeWP] <WpQueryLoop> could not load posts:', error));
+    return () => {
+      cancelled = true;
+    };
+    // The key covers every prop of the query.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, key, printed]);
+
+  if (!live) return null;
+  return printed ?? (fetched?.key === key ? fetched.posts : []);
+}
+
 /**
  * Runs a query against the sample content in the local preview, and against the site's
  * own content once the theme is installed in WordPress.
@@ -1396,11 +1457,7 @@ async function runQuery(
 ): Promise<{ items: any[]; total: number }> {
   if (typeof window === 'undefined') return { items: [], total: 0 };
   if (!isDecoupled()) {
-    return fetchLiveQuery(args, page, {
-      homeUrl: getNativeHomeUrl() || window.location.origin,
-      lang: (window as any).forgeWpLocale || getNativeTranslations()?.currentLanguage,
-      decode: decodeHtmlEntities,
-    });
+    return fetchLiveQuery(args, page, liveQueryContext());
   }
   // Micro-delay simulates async feel without blocking
   await new Promise((resolve) => setTimeout(resolve, 60));

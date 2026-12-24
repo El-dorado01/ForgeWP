@@ -12,7 +12,7 @@ describe('sample image fallback', () => {
   it('is a self-contained script', () => {
     const script = sampleImageFallbackScript(1234);
     expect(() => new Function(script)).not.toThrow();
-    expect(script).toContain('(1234);');
+    expect(script).toContain('(1234, function drawSampleImage');
     expect(script).not.toContain('</script');
   });
 

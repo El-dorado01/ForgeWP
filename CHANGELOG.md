@@ -21,6 +21,13 @@ and a new, empty **Unreleased** section starts above it.
   an exported theme it kept listing the sample posts from `cms/mock-data.ts`. It now loads posts from the
   site, including search, categories, pagination and `queryId` queries, with any permalink setting. The
   local preview still uses the sample posts. Export the theme again to get this.
+- **`<WpQueryLoop>` in an interactive component shows the site's own posts** (`@forgewp/react`,
+  `@forgewp/compiler`). The page loaded with the right posts, then replaced them with the sample posts
+  when the component started. It now keeps them. When a prop such as `categoryName` changes in the
+  browser, the loop loads the new posts; use `useWpQuery` with a `queryId` to change a custom field or
+  taxonomy filter there.
+- **`make:post-type` in a Next.js project** adds two sample images to `public/images/` instead of
+  linking to picsum.photos.
 - **No random photo for posts without a featured image.** On a WordPress site, `useWpQuery` posts have an
   empty `featuredImage`, `useWpFeaturedImage` returns an empty string and `<WpImage>` prints nothing, the
   same as in the exported PHP.
