@@ -10,7 +10,6 @@ export function buildThemeSetupPhp(
   uniqueMetaKeys,
   metaKeyTypes,
   metaKeysToSkip,
-  socialKeys,
   defaultPasswordResetEmailSubject,
   defaultPasswordResetEmailBody,
   defaultVerificationEmailSubject,
@@ -333,31 +332,6 @@ add_action('acf/init', 'forgewp_register_acf_field_groups');
 `;
   }
 
-  // Social settings section customizer controls
-  let socialSettingsPhp = '';
-  for (const key of socialKeys) {
-    const optionName = `social_${key}`;
-    const capitalizedLabel = key.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-    socialSettingsPhp += `
-    // ${optionName}
-    $wp_customize->add_setting(
-        '${optionName}',
-        array(
-            'type'              => 'option',
-            'default'           => '',
-            'sanitize_callback' => 'esc_url_raw',
-        )
-    );
-    $wp_customize->add_control(
-        '${optionName}',
-        array(
-            'label'   => __('${capitalizedLabel} URL', '${config.textDomain}'),
-            'section' => 'forgewp_social_section',
-            'type'    => 'url',
-        )
-    );`;
-  }
-
   // Main theme setup block
   const setupBlock = `
 /**
@@ -414,21 +388,6 @@ function forgewp_register_block_categories( $block_categories, $block_editor_con
     );
 }
 add_filter( 'block_categories_all', 'forgewp_register_block_categories', 10, 2 );
-
-/**
- * Register Theme Options & Social Customizer section.
- */
-function forgewp_customize_register( $wp_customize ) {
-    $wp_customize->add_section(
-        'forgewp_social_section',
-        array(
-            'title'      => __('Social Media Accounts', '${config.textDomain}'),
-            'priority'   => 30,
-        )
-    );
-${socialSettingsPhp}
-}
-add_action( 'customize_register', 'forgewp_customize_register' );
 
 /**
  * Enqueue theme styles and Google Fonts dynamically.

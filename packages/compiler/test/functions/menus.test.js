@@ -342,7 +342,6 @@ describe('theme setup always enables Appearance → Menus', () => {
       new Set(),
       {},
       new Set(),
-      [],
       '',
       '',
       '',
