@@ -8,7 +8,9 @@ import readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { getProjectExtensions } from "../lib/project-language.js";
 import { loadMockData } from "../lib/functions/seed-mock-data.js";
+import { loadConfig } from "../lib/load-config.js";
 import { makeSingle } from "../lib/make-single.js";
+import { writeSampleImage } from "../lib/sample-images.js";
 
 const ui = createUi();
 const { c } = ui;
@@ -107,6 +109,17 @@ if (customFieldsList.length > 0) {
 const cleanTitle = cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
 const dateStr = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
+// The Vite preview replaces sample photos that do not load. Next.js has no such fallback, so
+// its sample posts use images in the project.
+let isNext = false;
+try {
+  isNext = (await loadConfig(projectRoot)).frameworkAdapter === "nextjs";
+} catch {
+  // makeSingle() below reports a broken config.
+}
+const sampleImage = (number) =>
+  isNext ? `/images/sample-${cleanName}-${number}.jpg` : `https://picsum.photos/seed/${cleanName}${number}/1200/630`;
+
 const seedItems = [
   {
     id: 1,
@@ -116,7 +129,7 @@ const seedItems = [
     content: `<p>Welcome to your new custom <strong>${cleanName}</strong> post template! Edit this in ${activeFile}.</p>`,
     date: dateStr,
     author: "ForgeWP CLI",
-    featuredImage: `https://picsum.photos/seed/${cleanName}1/1200/630`,
+    featuredImage: sampleImage(1),
     customFields: seededCustomFields1
   },
   {
@@ -127,7 +140,7 @@ const seedItems = [
     content: `<p>This is the second custom post for the ${cleanName} post type.</p>`,
     date: dateStr,
     author: "ForgeWP CLI",
-    featuredImage: `https://picsum.photos/seed/${cleanName}2/1200/630`,
+    featuredImage: sampleImage(2),
     customFields: seededCustomFields2
   }
 ];
@@ -183,6 +196,11 @@ if (isTs) {
 
   mockData[cleanName] = seedItems;
   writeFileSync(mockDataJsonPath, JSON.stringify(mockData, null, 2), "utf8");
+}
+
+if (isNext) {
+  await writeSampleImage(projectRoot, `sample-${cleanName}-1`);
+  await writeSampleImage(projectRoot, `sample-${cleanName}-2`);
 }
 
 const suggestedField = customFieldsList.length > 0 ? customFieldsList[0] : "client_name";

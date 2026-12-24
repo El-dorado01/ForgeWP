@@ -1,7 +1,7 @@
 import React, { useContext } from "react";
 import { WpPostContext } from "../context";
 import type { WpAttachment, StaticImageData } from "../types";
-import { resolveWpAsset } from "../hooks.js";
+import { isWordPress, resolveWpAsset } from "../hooks.js";
 
 export type { StaticImageData };
 
@@ -179,6 +179,8 @@ export function WpImage({
 
   // ── Client / Decoupled / Dev Mode Rendering ─────────────────────────────────
   const post = useContext(WpPostContext);
+  // Sample photos are for the local preview, never for a visitor's site.
+  const live = isWordPress();
   const dimensions = SIZE_DIMENSIONS[size] || SIZE_DIMENSIONS.full;
 
   const resolveFromAttachment = (att: WpAttachment) => {
@@ -195,7 +197,7 @@ export function WpImage({
       const att = attachments.find((a) => a.id === numericId);
       if (att) {
         resolvedSrc = resolveFromAttachment(att);
-      } else {
+      } else if (!live) {
         resolvedSrc = `https://picsum.photos/seed/attachment-${numericId}/${dimensions.width}/${dimensions.height}`;
       }
     } else if (field !== undefined) {
@@ -212,7 +214,7 @@ export function WpImage({
           const att = attachments.find((a) => a.id === numericId);
           if (att) {
             resolvedSrc = resolveFromAttachment(att);
-          } else {
+          } else if (!live) {
             resolvedSrc = `https://picsum.photos/seed/attachment-${numericId}/${dimensions.width}/${dimensions.height}`;
           }
         } else if (typeof val === "string") {
@@ -220,13 +222,16 @@ export function WpImage({
         }
       }
 
-      if (!resolvedSrc) {
+      if (!resolvedSrc && !live) {
         resolvedSrc = `https://picsum.photos/seed/post-${post?.id || 1}-${field}/${dimensions.width}/${dimensions.height}`;
       }
-    } else {
+    } else if (!live) {
       resolvedSrc = `https://picsum.photos/seed/image-fallback/${dimensions.width}/${dimensions.height}`;
     }
   }
+
+  // Like the exported PHP, print nothing on a live site when there is no image.
+  if (!resolvedSrc && live) return null;
 
   // Auto-resolve local relative asset paths to WordPress theme URI on client
   if (resolvedSrc && typeof resolvedSrc === "string") {

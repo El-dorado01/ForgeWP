@@ -1,3 +1,4 @@
+import { markInteractiveLoops } from './interactive-loops.js';
 import { processR2NativeMarkers } from './r2-native-markers.js';
 /**
  * Process markup: fix nav links, replace ForgeWP dynamic template tags with PHP equivalents, etc.
@@ -31,7 +32,7 @@ export function processMarkup(
   // Fix nav links — # → <?php echo esc_url( home_url( '/' ) ); ?>
   // We use a placeholder and replace it in the PHP file generation if needed,
   // but for now we'll do it via string replacement in the template files.
-  let processed = html.replace(
+  let processed = markInteractiveLoops(html).replace(
     /href="#"/g,
     'href="<?php echo esc_url( home_url( \'/\' ) ); ?>"',
   );
@@ -490,6 +491,18 @@ if (function_exists('pll_the_languages')) {
         getAttr('taxTaxonomy') || getAttr('taxtaxonomy') || '';
       const taxTerms = getAttr('taxTerms') || getAttr('taxterms') || '';
       const postIn = getAttr('postIn') || getAttr('postin') || '';
+      // Set by markInteractiveLoops(): the browser needs this loop's posts too.
+      const loopKey = getAttr('livekey');
+      const loopStart = loopKey
+        ? `\n  if (function_exists('forgewp_loop_start')) forgewp_loop_start('${loopKey}');`
+        : '';
+      const loopPost = loopKey
+        ? `\n  if (function_exists('forgewp_loop_post')) forgewp_loop_post('${loopKey}', array(${getAttr('livefields')
+            .split(',')
+            .filter(Boolean)
+            .map((field) => `'${field}'`)
+            .join(', ')}), ${getAttr('livecontent') === 'true'});`
+        : '';
       const mainQueryAttr = (getAttr('mainquery') || '').toLowerCase();
 
       const hasFilters =
@@ -509,13 +522,13 @@ if (function_exists('pll_the_languages')) {
         // WordPress already ran the right query for this request (category,
         // tag, author, date, search, post type archive). postsPerPage is the
         // Settings > Reading "Blog pages show at most" value here.
-        return `<?php
-  if (have_posts()) : while (have_posts()) : the_post();
+        return `<?php${loopStart}
+  if (have_posts()) : while (have_posts()) : the_post();${loopPost}
   ?>`;
       }
 
       if (postIn !== '') {
-        return `<?php
+        return `<?php${loopStart}
   $related_val = get_post_meta( get_the_ID(), '${postIn}', true );
   $ids_arr = array_filter( array_map( 'intval', explode( ',', $related_val ) ) );
   $query_args = array(
@@ -528,7 +541,7 @@ if (function_exists('pll_the_languages')) {
       $query_args['lang'] = pll_current_language();
   }
   $custom_query = new WP_Query($query_args);
-  if ($custom_query->have_posts()) : while ($custom_query->have_posts()) : $custom_query->the_post();
+  if ($custom_query->have_posts()) : while ($custom_query->have_posts()) : $custom_query->the_post();${loopPost}
   ?>`;
       }
 
@@ -574,7 +587,7 @@ if (function_exists('pll_the_languages')) {
       ),`;
       }
 
-      return `<?php
+      return `<?php${loopStart}
   $query_args = array(
 ${phpArgs}
   );
@@ -582,7 +595,7 @@ ${phpArgs}
       $query_args['lang'] = pll_current_language();
   }
   $custom_query = new WP_Query($query_args);
-  if ($custom_query->have_posts()) : while ($custom_query->have_posts()) : $custom_query->the_post();
+  if ($custom_query->have_posts()) : while ($custom_query->have_posts()) : $custom_query->the_post();${loopPost}
   ?>`;
     },
   );

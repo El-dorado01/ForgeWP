@@ -731,8 +731,7 @@ async function fetchWpApi(args: any, page: number) {
     let featuredImage =
       typeof wp.featuredImage === 'string'
         ? wp.featuredImage
-        : wp.featuredImage?.url ||
-          'https://picsum.photos/seed/forgewp/1200/630';
+        : wp.featuredImage?.url || '';
     if (
       wp._embedded &&
       wp._embedded['wp:featuredmedia'] &&

@@ -1,6 +1,8 @@
 import React from 'react';
 import { WpPostContext } from '../context.js';
 import type { WpPost } from '../types.js';
+import { isWordPress, useLiveLoop, useLoopFilterWarning } from '../hooks.js';
+import { getLoopKey } from '../loop-data.js';
 
 export interface WpQueryLoopProps {
   /** Post type key — matches a key in your cms/mock-data.json */
@@ -59,24 +61,25 @@ export interface WpQueryLoopProps {
  * The ForgeWP compiler transforms this to a standard WordPress loop:
  *   while (have_posts()) { the_post(); ... }
  */
-export function WpQueryLoop({
-  postType = 'post',
-  postsPerPage = 3,
-  categoryName = '',
-  orderby = '',
-  order = 'DESC',
-  postId,
-  metaKey = '',
-  metaValue = '',
-  metaCompare = '=',
-  taxTaxonomy = '',
-  taxTerms = '',
-  postIn,
-  posts: postsProp,
-  useMainQuery,
-  renderItem,
-  children,
-}: WpQueryLoopProps) {
+export function WpQueryLoop(props: WpQueryLoopProps) {
+  const {
+    postType = 'post',
+    postsPerPage = 3,
+    categoryName = '',
+    orderby = '',
+    order = 'DESC',
+    postId,
+    metaKey = '',
+    metaValue = '',
+    metaCompare = '=',
+    taxTaxonomy = '',
+    taxTerms = '',
+    postIn,
+    posts: postsProp,
+    useMainQuery,
+    renderItem,
+    children,
+  } = props;
   const renderPost = (post: any, index: number): React.ReactNode => {
     if (typeof renderItem === 'function') return renderItem(post, index);
     if (typeof children === 'function') return children(post, index);
@@ -116,6 +119,7 @@ export function WpQueryLoop({
         taxTaxonomy,
         taxTerms,
         postIn,
+        loopkey: getLoopKey(props),
         ...(typeof useMainQuery === 'boolean'
           ? { mainquery: useMainQuery ? 'true' : 'false' }
           : {}),
@@ -125,13 +129,32 @@ export function WpQueryLoop({
     );
   }
 
+  const livePosts = useLiveLoop(props);
+  useLoopFilterWarning(props);
+  const parentPost = React.useContext(WpPostContext);
+
+  const renderPosts = (list: WpPost[]) => (
+    <>
+      {list.map((post, idx) => (
+        <WpPostContext.Provider
+          key={post.id}
+          value={post}
+        >
+          {renderPost(post, idx)}
+        </WpPostContext.Provider>
+      ))}
+    </>
+  );
+
+  // WordPress already ran the query, so there is nothing left to filter.
+  if (livePosts) return renderPosts(livePosts);
+
   const posts =
     postsProp ??
     (typeof window !== 'undefined'
       ? ((window as any)._forgeWpMockPosts?.[postType] as WpPost[] | undefined)
       : undefined) ??
     [];
-  const parentPost = React.useContext(WpPostContext);
 
   // Filter by postIn if provided (for local listicle connected post views)
   let filteredPosts = posts;
@@ -224,7 +247,7 @@ export function WpQueryLoop({
   const items: WpPost[] = (postsPerPage === -1 ? filteredPosts : filteredPosts.slice(0, postsPerPage))
     .map((p) => ({ ...(p as WpPost), __postType: postType }));
 
-  if (items.length === 0) {
+  if (items.length === 0 && !isWordPress()) {
     // Fallback placeholders so the layout is always visible during dev
     const fallbacks: WpPost[] = Array.from(
       { length: postsPerPage },
@@ -240,30 +263,8 @@ export function WpQueryLoop({
       }),
     );
 
-    return (
-      <>
-        {fallbacks.map((post, idx) => (
-          <WpPostContext.Provider
-            key={post.id}
-            value={post}
-          >
-            {renderPost(post, idx)}
-          </WpPostContext.Provider>
-        ))}
-      </>
-    );
+    return renderPosts(fallbacks);
   }
 
-  return (
-    <>
-      {items.map((post, idx) => (
-        <WpPostContext.Provider
-          key={post.id}
-          value={post}
-        >
-          {renderPost(post, idx)}
-        </WpPostContext.Provider>
-      ))}
-    </>
-  );
+  return renderPosts(items);
 }

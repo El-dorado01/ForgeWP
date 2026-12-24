@@ -3,6 +3,7 @@ import path from 'node:path';
 import { loadConfig } from './load-config.js';
 import { buildFormsPreviewData, formsPreviewScript } from './forms-preview.js';
 import { buildDevPresets, devPresetsScript } from './dev-presets.js';
+import { sampleImageFallbackScript } from './sample-images.js';
 import { findDataModule, findWpConfigPath, WP_CONFIG_CANDIDATES } from './project-language.js';
 
 /**
@@ -176,6 +177,11 @@ export function forgewpVirtualPlugin(options = {}) {
       await refreshForms();
       reloadForms(server);
       return [];
+    },
+
+    transformIndexHtml() {
+      if (!development) return;
+      return [{ tag: 'script', children: sampleImageFallbackScript(), injectTo: 'head-prepend' }];
     },
 
     resolveId(id) {

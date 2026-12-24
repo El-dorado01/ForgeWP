@@ -177,6 +177,56 @@ if (!function_exists('forgewp_content_public_post_type')) {
         );
     }
 
+    // ── loops in interactive components: the page prints their posts for the browser ──
+    function forgewp_loop_start($key) {
+        if (!isset($GLOBALS['forgewp_loops'])) {
+            $GLOBALS['forgewp_loops'] = array();
+            add_action('wp_footer', 'forgewp_print_loops', 1);
+        }
+        if (!isset($GLOBALS['forgewp_loops'][$key])) {
+            $GLOBALS['forgewp_loops'][$key] = array();
+        }
+    }
+
+    /** Adds the current post, with only the custom fields the loop's markup prints. */
+    function forgewp_loop_post($key, $fields, $with_content) {
+        $post = get_post();
+        if (!$post || isset($GLOBALS['forgewp_loops'][$key][$post->ID])) {
+            return;
+        }
+        $custom_fields = array();
+        foreach ($fields as $field) {
+            $custom_fields[$field] = get_post_meta($post->ID, $field, true);
+        }
+        $terms = array();
+        foreach (get_object_taxonomies($post->post_type, 'objects') as $taxonomy => $object) {
+            $assigned = empty($object->public) ? array() : get_the_terms($post, $taxonomy);
+            foreach (is_array($assigned) ? $assigned : array() as $term) {
+                $terms[$taxonomy][] = array('id' => (int) $term->term_id, 'slug' => $term->slug, 'name' => $term->name);
+            }
+        }
+        $GLOBALS['forgewp_loops'][$key][$post->ID] = array(
+            'ID'            => (int) $post->ID,
+            'slug'          => $post->post_name,
+            'title'         => get_the_title(),
+            'excerpt'       => get_the_excerpt(),
+            'content'       => $with_content ? apply_filters('the_content', get_the_content()) : '',
+            'date'          => get_the_date(),
+            'modified'      => get_the_modified_date(),
+            'author'        => (string) get_the_author(),
+            'featuredImage' => (string) get_the_post_thumbnail_url(null, 'large'),
+            'permalink'     => (string) get_permalink(),
+            'customFields'  => (object) $custom_fields,
+            '_terms'        => (object) $terms,
+            'post_type'     => $post->post_type,
+        );
+    }
+
+    function forgewp_print_loops() {
+        $loops = array_map('array_values', $GLOBALS['forgewp_loops']);
+        echo '<script id="forgewp-loops" type="application/json">' . wp_json_encode($loops, JSON_HEX_TAG | JSON_HEX_AMP) . "</script>\n";
+    }
+
     function forgewp_posts_resource($type, $lang, $args = array()) {
         $per_page = isset($args['perPage']) ? max(1, min(100, (int) $args['perPage'])) : 10;
         $query_args = array(

@@ -1,3 +1,5 @@
+import { fetchLiveQuery, mapLivePost } from './live-query.js';
+import { getLoopKey, getPrintedLoop, type LoopQuery } from './loop-data.js';
 import {
   useContext,
   useCallback,
@@ -18,6 +20,7 @@ import {
   getForgeWpRuntime,
   getNativeEditables,
   getNativeForm,
+  getNativeHomeUrl,
   getNativeMenu,
   getNativePageLink,
   getNativePost,
@@ -192,6 +195,8 @@ export function useWpFeaturedImage(): string {
   if (isForgeWpCompileTime()) return '__FORGEWP_THE_POST_THUMBNAIL_URL__';
   const post = useContext(WpPostContext);
   const featured = post?.featuredImage;
+  // A visitor's site has no sample photo; PHP returns an empty URL here too.
+  if (!featured && isWordPress()) return '';
   if (!featured) return 'https://picsum.photos/seed/forgewp/1200/630';
   if (typeof featured === 'string') return featured;
   return featured.url;
@@ -211,7 +216,8 @@ export function useWpCustomField(fieldName: string, defaultValue = ''): string {
   ) {
     return String(post.customFields[fieldName]);
   }
-  return defaultValue || `[custom field: ${fieldName}]`;
+  // The placeholder is for the local preview; PHP prints nothing for an empty field.
+  return defaultValue || (isWordPress() ? '' : `[custom field: ${fieldName}]`);
 }
 
 export function useWpField(fieldName: string, defaultValue = ''): string {
@@ -225,7 +231,7 @@ export function useWpField(fieldName: string, defaultValue = ''): string {
   ) {
     return String(post.customFields[fieldName]);
   }
-  return defaultValue || `[field: ${fieldName}]`;
+  return defaultValue || (isWordPress() ? '' : `[field: ${fieldName}]`);
 }
 
 /**
@@ -1382,6 +1388,106 @@ const activeQueries = new Set<{
   execute: (targetArgs: WpQueryArgs) => Promise<void>;
 }>();
 
+function liveQueryContext() {
+  return {
+    homeUrl: getNativeHomeUrl() || window.location.origin,
+    lang: (window as any).forgeWpLocale || getNativeTranslations()?.currentLanguage,
+    decode: decodeHtmlEntities,
+  };
+}
+
+const LOOP_FILTER_WARNING =
+  '[ForgeWP] This <WpQueryLoop> changed its custom field or taxonomy filter in the browser, or appeared after the page loaded. On a WordPress site it cannot load the new posts. For a list that visitors filter, use useWpQuery with a queryId: https://forgewp.dev/core/data-layer/loops-and-queries';
+
+/** Warns in the local preview, where the sample posts hide that WordPress cannot do this. */
+export function useLoopFilterWarning(props: LoopQuery): void {
+  const filter = JSON.stringify([
+    props.metaKey || '',
+    props.metaValue ?? '',
+    props.metaCompare || '=',
+    props.taxTaxonomy || '',
+    props.taxTerms || '',
+    props.postIn || '',
+  ]);
+  const firstFilter = useRef(filter);
+  const warned = useRef(false);
+  useEffect(() => {
+    if (warned.current || props.posts || isWordPress() || filter === firstFilter.current) return;
+    warned.current = true;
+    console.warn(LOOP_FILTER_WARNING);
+  }, [filter, props.posts]);
+}
+
+/**
+ * The posts of a <WpQueryLoop> in an interactive component on a WordPress site: the ones the
+ * page printed for this exact query, or the result of a request when the query changed in
+ * the browser or the loop was not on the page. Null in the local preview.
+ */
+export function useLiveLoop(props: LoopQuery): WpPost[] | null {
+  const live = !props.posts && isWordPress();
+  const key = live ? getLoopKey(props) : '';
+  const postType = props.postType || 'post';
+  const [fetched, setFetched] = useState<{ key: string; posts: WpPost[] } | null>(null);
+  const printed = useMemo(
+    () => (live ? getPrintedLoop(key)?.map((post) => mapLivePost(post, postType, decodeHtmlEntities)) : null),
+    [live, key, postType],
+  );
+
+  useEffect(() => {
+    if (!live || printed) return;
+    if (props.metaKey || props.taxTaxonomy || props.postIn) {
+      console.warn(LOOP_FILTER_WARNING);
+      return;
+    }
+    let cancelled = false;
+    fetchLiveQuery(
+      {
+        postType,
+        postsPerPage: props.postsPerPage ?? 3,
+        categoryName: props.categoryName,
+        orderby: props.orderby || undefined,
+        order: props.order,
+        p: props.postId,
+      },
+      1,
+      liveQueryContext(),
+    )
+      .then(({ items }) => {
+        if (!cancelled) setFetched({ key, posts: items });
+      })
+      .catch((error) => console.error('[ForgeWP] <WpQueryLoop> could not load posts:', error));
+    return () => {
+      cancelled = true;
+    };
+    // The key covers every prop of the query.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, key, printed]);
+
+  if (!live) return null;
+  return printed ?? (fetched?.key === key ? fetched.posts : []);
+}
+
+/**
+ * Runs a query against the sample content in the local preview, and against the site's
+ * own content once the theme is installed in WordPress.
+ */
+async function runQuery(
+  args: import('./types.js').WpQueryArgs,
+  page: number,
+): Promise<{ items: any[]; total: number }> {
+  if (typeof window === 'undefined') return { items: [], total: 0 };
+  if (!isDecoupled()) {
+    return fetchLiveQuery(args, page, liveQueryContext());
+  }
+  // Micro-delay simulates async feel without blocking
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  return executeInMemoryQuery(
+    (window as any)._forgeWpMockPosts?.[args.postType || 'post'] || [],
+    args,
+    page,
+  );
+}
+
 export function useWpQuery(args: WpQueryArgs = {}): WpQueryResults {
   const { postType = 'post', postsPerPage = 10, paged = 1 } = args;
 
@@ -1427,7 +1533,10 @@ export function useWpQuery(args: WpQueryArgs = {}): WpQueryResults {
   const [posts, setPosts] = useState<WpPost[]>(
     initialState ? initialState.posts : [],
   );
-  const [loading, setLoading] = useState(false);
+  // Exported themes print the loading state, then fetch the posts in the browser.
+  const [loading, setLoading] = useState(
+    () => !initialState && (isI18nCompilePass() || isWordPress()),
+  );
   const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(paged);
   const [totalPosts, setTotalPosts] = useState(
@@ -1436,6 +1545,7 @@ export function useWpQuery(args: WpQueryArgs = {}): WpQueryResults {
   const hydratedFromSsrRef = useRef(initialState ? true : false);
   // 'append' = loadMore behaviour; 'replace' = goToPage behaviour
   const pageModeRef = useRef<'append' | 'replace'>('replace');
+  const requestRef = useRef(0);
 
   const [prevQueryKey, setPrevQueryKey] = useState(queryKey);
 
@@ -1454,6 +1564,8 @@ export function useWpQuery(args: WpQueryArgs = {}): WpQueryResults {
   const executeMockQuery = useCallback(
     (page: number) => {
       const mode = pageModeRef.current;
+      // A slower, older request must not replace the results of a newer one.
+      const request = ++requestRef.current;
       // After consuming the mode, reset to 'append' for subsequent loadMore calls
       pageModeRef.current = 'append';
       const cacheKey = JSON.stringify({ ...args, paged: page });
@@ -1469,25 +1581,20 @@ export function useWpQuery(args: WpQueryArgs = {}): WpQueryResults {
         });
         setTotalPosts(cached.total);
         setError(null);
+        setLoading(false);
         return;
       }
 
       setLoading(true);
 
-      // Micro-delay simulates async feel without blocking
-      setTimeout(() => {
-        try {
-          const mockDb =
-            typeof window !== 'undefined'
-              ? (window as any)._forgeWpMockPosts?.[postType] || []
-              : [];
-
-          const { items, total } = executeInMemoryQuery(mockDb, args, page);
+      runQuery(args, page)
+        .then(({ items, total }) => {
           queryCache.set(cacheKey, {
             posts: items,
             total,
             hasMore: page * postsPerPage < total,
           });
+          if (request !== requestRef.current) return;
 
           setPosts((prev) => {
             if (mode === 'append') {
@@ -1499,12 +1606,13 @@ export function useWpQuery(args: WpQueryArgs = {}): WpQueryResults {
           });
           setTotalPosts(total);
           setError(null);
-        } catch (err: any) {
-          setError(err.message || 'Query execution failed');
-        } finally {
-          setLoading(false);
-        }
-      }, 60);
+        })
+        .catch((err: any) => {
+          if (request === requestRef.current) setError(err.message || 'Query execution failed');
+        })
+        .finally(() => {
+          if (request === requestRef.current) setLoading(false);
+        });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [queryKey, postType],
@@ -1541,13 +1649,7 @@ export function useWpQuery(args: WpQueryArgs = {}): WpQueryResults {
         const cacheKey = JSON.stringify({ ...targetArgs, paged: 1 });
         if (queryCache.has(cacheKey)) return;
         try {
-          const mockDb =
-            typeof window !== 'undefined'
-              ? (window as any)._forgeWpMockPosts?.[
-                  targetArgs.postType || 'post'
-                ] || []
-              : [];
-          const { items, total } = executeInMemoryQuery(mockDb, targetArgs, 1);
+          const { items, total } = await runQuery(targetArgs, 1);
           queryCache.set(cacheKey, {
             posts: items,
             total,
