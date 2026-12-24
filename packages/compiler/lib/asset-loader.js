@@ -3,6 +3,7 @@ import path from 'node:path';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { transformThemeFile } from './hydration/index.js';
+import { rewriteJsxConditions } from './wordpress-conditions.js';
 
 function polyfillImportMetaGlob(code, filePath) {
   if (!code.includes('import.meta.glob')) return code;
@@ -248,6 +249,10 @@ export async function load(url, context, defaultLoad) {
       // Apply the JSX wrapper transformations
       let transformedCode = transformThemeFile(code, filePath, themeRoot);
       transformedCode = polyfillImportMetaGlob(transformedCode, filePath);
+      transformedCode = rewriteJsxConditions(
+        transformedCode,
+        new URL('./wordpress-conditions.js', import.meta.url).href,
+      );
 
       if (ts) {
         const transpileResult = ts.transpileModule(transformedCode, {

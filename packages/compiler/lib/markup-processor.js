@@ -1,5 +1,6 @@
 import { markInteractiveLoops } from './interactive-loops.js';
 import { processR2NativeMarkers } from './r2-native-markers.js';
+import { compileConditionMarkers } from './wordpress-conditions.js';
 /**
  * Process markup: fix nav links, replace ForgeWP dynamic template tags with PHP equivalents, etc.
  *
@@ -32,7 +33,7 @@ export function processMarkup(
   // Fix nav links — # → <?php echo esc_url( home_url( '/' ) ); ?>
   // We use a placeholder and replace it in the PHP file generation if needed,
   // but for now we'll do it via string replacement in the template files.
-  let processed = markInteractiveLoops(html).replace(
+  let processed = compileConditionMarkers(markInteractiveLoops(html)).replace(
     /href="#"/g,
     'href="<?php echo esc_url( home_url( \'/\' ) ); ?>"',
   );
@@ -912,7 +913,7 @@ ${phpArgs}
     /__FORGEWP_THEME_MOD_([a-zA-Z0-9_-]+)_DEFAULT_(.*?)__/g,
     (match, name, defaultVal) => {
       const decoded = decodeURIComponent(defaultVal);
-      return `<?php echo esc_html( get_theme_mod( '${name}', '${decoded}' ) ); ?>`;
+      return `<?php echo esc_html( get_theme_mod( '${name}', '${decoded.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' ) ); ?>`;
     },
   );
   processed = processed.replace(

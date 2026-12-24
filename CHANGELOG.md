@@ -10,6 +10,28 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-24: compiler 0.6.18, create-forgewp 0.6.17 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.17 → **0.6.18** |
+| `create-forgewp` | 0.6.16 → **0.6.17** |
+
+Existing projects: update with `pnpm update @forgewp/compiler`, then export again.
+
+### Fixes
+
+- **Conditions on WordPress values are decided in WordPress** (`@forgewp/compiler`).
+  `{readTime && <p>{readTime} min read</p>}` in JSX lost its condition on export, so posts without the
+  field still printed "min read". `&&` and `? :` around elements now export as a PHP `if` when the value
+  comes from a data hook such as `useWpCustomField`, `useWpExcerpt`, `useWpFeaturedImage`, `useWpOption` or
+  `useWpThemeMod`. Comparisons (`value === "x" && …`) and early returns are still decided during export.
+- **Options and theme mods use their declared default** (`@forgewp/compiler`). `useWpOption("contact_email")`
+  without a second argument showed the default from `cms/site-options.ts` in the local preview but printed
+  nothing in WordPress until the option was saved. The export now uses the same default, and
+  `useWpThemeMod()` does the same with `cms/theme-mods.ts`.
+- **An apostrophe in a `useWpThemeMod()` default** no longer breaks the exported PHP (`@forgewp/compiler`).
+
 ## 2026-12-24: compiler 0.6.17, create-forgewp 0.6.16 patch
 
 | Package | Version |

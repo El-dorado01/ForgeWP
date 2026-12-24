@@ -25,6 +25,7 @@ import {
 
 // Import newly refactored modular helpers
 import { processMarkup } from './markup-processor.js';
+import { applyDeclaredDefaults } from './wordpress-conditions.js';
 import {
   buildStyleCss,
   buildHeaderPhp,
@@ -899,7 +900,7 @@ export async function generateTheme({
   // Fix nav links and split markup
   const processedApp = injectAutoHydrationMarkers(
     processMarkup(
-      effectiveAppHtml,
+      applyDeclaredDefaults(effectiveAppHtml, config),
       config.textDomain,
       getRichTextKeysForSlug('front-page'),
       effectiveAssetGraph,
@@ -907,7 +908,7 @@ export async function generateTheme({
   );
   const processedHeader = injectAutoHydrationMarkers(
     processMarkup(
-      headerHtml,
+      applyDeclaredDefaults(headerHtml, config),
       config.textDomain,
       richTextFieldKeys,
       effectiveAssetGraph,
@@ -915,7 +916,7 @@ export async function generateTheme({
   );
   const processedFooter = injectAutoHydrationMarkers(
     processMarkup(
-      footerHtml,
+      applyDeclaredDefaults(footerHtml, config),
       config.textDomain,
       richTextFieldKeys,
       effectiveAssetGraph,
@@ -955,7 +956,7 @@ export async function generateTheme({
   if (singleHtml) {
     processedSingle = injectAutoHydrationMarkers(
       processMarkup(
-        singleHtml,
+        applyDeclaredDefaults(singleHtml, config),
         config.textDomain,
         richTextFieldKeys,
         effectiveAssetGraph,
@@ -981,7 +982,7 @@ export async function generateTheme({
   if (effectiveNotFoundHtml) {
     processedNotFound = injectAutoHydrationMarkers(
       processMarkup(
-        effectiveNotFoundHtml,
+        applyDeclaredDefaults(effectiveNotFoundHtml, config),
         config.textDomain,
         richTextFieldKeys,
         effectiveAssetGraph,
@@ -1070,7 +1071,7 @@ export async function generateTheme({
   if (archiveHtml) {
     processedArchive = injectAutoHydrationMarkers(
       processMarkup(
-        archiveHtml,
+        applyDeclaredDefaults(archiveHtml, config),
         config.textDomain,
         richTextFieldKeys,
         effectiveAssetGraph,
@@ -2277,7 +2278,7 @@ if (window.forgeWpBlocks) {
         const isListingTemplate = !name.startsWith('single-');
         let processedHtml = injectAutoHydrationMarkers(
           processMarkup(
-            rawHtml,
+            applyDeclaredDefaults(rawHtml, config),
             config.textDomain,
             getRichTextKeysForSlug(`${name}-page`),
             effectiveAssetGraph,
@@ -2362,7 +2363,7 @@ get_footer();
       const file = `${name}.html`;
       let processedHtml = injectAutoHydrationMarkers(
         processMarkup(
-          tpl.html,
+          applyDeclaredDefaults(tpl.html, config),
           config.textDomain,
           getRichTextKeysForSlug(`${name}-page`),
           effectiveAssetGraph,
@@ -2692,7 +2693,7 @@ if ( ! ( ${capChecks} ) ) {
 
         let processedHtml = injectAutoHydrationMarkers(
           processMarkup(
-            cleanedRawHtml,
+            applyDeclaredDefaults(cleanedRawHtml, config),
             config.textDomain,
             getRichTextKeysForSlug(slug.replace('template-', '')),
             effectiveAssetGraph,
