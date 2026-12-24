@@ -10,6 +10,13 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-24: compiler 0.6.17, create-forgewp 0.6.16 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.16 → **0.6.17** |
+| `create-forgewp` | 0.6.15 → **0.6.16** |
+
 ### Security
 
 - **Query endpoints return only public data** (`@forgewp/compiler`). The REST endpoints an exported theme
