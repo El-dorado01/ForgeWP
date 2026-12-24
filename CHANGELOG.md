@@ -10,6 +10,14 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Fixes
+
+- **Sample images no longer show as broken in the local preview** (`@forgewp/compiler`). The sample
+  posts use photos from picsum.photos. When that site is down or blocked on your network, `pnpm dev`
+  now shows a drawn stand-in for each photo and says so in the browser console. The URLs in
+  `cms/mock-data.ts`, your own images and exported themes are unchanged. Existing projects get this
+  with `pnpm update @forgewp/compiler`.
+
 ## 2026-12-23: compiler 0.6.15, create-forgewp 0.6.14 patch
 
 | Package | Version |
