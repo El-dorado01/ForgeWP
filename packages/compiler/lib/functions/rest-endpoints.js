@@ -159,9 +159,11 @@ if (!function_exists('forgewp_format_rest_post')) {
     function forgewp_format_rest_post($post) {
         $id = $post->ID;
         $title = get_the_title($post);
-        $excerpt = get_the_excerpt($post);
+        // These endpoints are public, so a password-protected post keeps only what its listing shows.
+        $locked = !empty($post->post_password);
+        $excerpt = $locked ? '' : get_the_excerpt($post);
         
-        $content = apply_filters('the_content', $post->post_content);
+        $content = $locked ? '' : apply_filters('the_content', $post->post_content);
         $date = get_the_date('', $post);
         $author = get_the_author_meta('display_name', $post->post_author);
         
@@ -176,7 +178,7 @@ if (!function_exists('forgewp_format_rest_post')) {
         $permalink = get_permalink($post);
         
         $custom_fields = array();
-        $meta = get_post_meta($id);
+        $meta = $locked ? array() : get_post_meta($id);
         if (is_array($meta)) {
             foreach ($meta as $key => $values) {
                 $val = isset($values[0]) ? maybe_unserialize($values[0]) : '';
@@ -184,10 +186,16 @@ if (!function_exists('forgewp_format_rest_post')) {
             }
         }
         
-        if (function_exists('get_fields')) {
+        if (!$locked && function_exists('get_fields')) {
             $acf_fields = get_fields($id);
             if (is_array($acf_fields)) {
                 $custom_fields = array_merge($custom_fields, $acf_fields);
+            }
+        }
+        // WordPress and plugins keep internal data in protected fields (names starting with "_").
+        foreach (array_keys($custom_fields) as $key) {
+            if (is_protected_meta((string) $key, 'post')) {
+                unset($custom_fields[$key]);
             }
         }
         
