@@ -389,6 +389,7 @@ export {
   hasNativeHydration,
   getNativeRestUrl,
   getNativeRestNonce,
+  getNativeHomeUrl,
   getNativeThemeUri,
   getNativePostMeta,
   getNativePageLink,

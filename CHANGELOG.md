@@ -17,6 +17,13 @@ and a new, empty **Unreleased** section starts above it.
   now shows a drawn stand-in for each photo and says so in the browser console. The URLs in
   `cms/mock-data.ts`, your own images and exported themes are unchanged. Existing projects get this
   with `pnpm update @forgewp/compiler`.
+- **`useWpQuery` shows the site's own posts on WordPress** (`@forgewp/react`, `@forgewp/compiler`). In
+  an exported theme it kept listing the sample posts from `cms/mock-data.ts`. It now loads posts from the
+  site, including search, categories, pagination and `queryId` queries, with any permalink setting. The
+  local preview still uses the sample posts. Export the theme again to get this.
+- **No random photo for posts without a featured image.** On a WordPress site, `useWpQuery` posts have an
+  empty `featuredImage`, `useWpFeaturedImage` returns an empty string and `<WpImage>` prints nothing, the
+  same as in the exported PHP.
 
 ## 2026-12-23: compiler 0.6.15, create-forgewp 0.6.14 patch
 

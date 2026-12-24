@@ -165,7 +165,7 @@ if (!function_exists('forgewp_format_rest_post')) {
         $date = get_the_date('', $post);
         $author = get_the_author_meta('display_name', $post->post_author);
         
-        $featured_image = 'https://picsum.photos/seed/forgewp/1200/630';
+        $featured_image = '';
         if (has_post_thumbnail($post)) {
             $thumbnail_url = get_the_post_thumbnail_url($post, 'full');
             if ($thumbnail_url) {
@@ -266,6 +266,11 @@ function ${callbackName}(WP_REST_Request $request) {
     
     if (!empty($s)) {
         $args['s'] = sanitize_text_field($s);
+    }
+    
+    $category_name = $request->get_param('category_name');
+    if (is_string($category_name) && $category_name !== '') {
+        $args['category_name'] = sanitize_text_field($category_name);
     }
     
     $lang = $request->get_param('lang');

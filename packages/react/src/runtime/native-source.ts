@@ -67,6 +67,11 @@ export function getNativeRestNonce(): string | null {
   return typeof nonce === 'string' && nonce.length > 0 ? nonce : null;
 }
 
+export function getNativeHomeUrl(): string | null {
+  const url = getWindowHydration()?.resources?.['site-settings']?.site?.homeUrl;
+  return typeof url === 'string' && url ? url : null;
+}
+
 export function getNativeThemeUri(): string {
   const uri = getWindowHydration()?.themeUri;
   return typeof uri === 'string' ? uri : '';
