@@ -10,6 +10,14 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Security
+
+- **Query endpoints return only public data** (`@forgewp/compiler`). The REST endpoints an exported theme
+  adds for `useWpQuery` no longer include WordPress's protected custom fields (names starting with `_`),
+  or the content, excerpt and custom fields of password-protected posts. Update with
+  `pnpm update @forgewp/compiler`, then export and install the theme again. A theme that reads a protected
+  field from `useWpQuery` results needs to store that value under a name without the leading `_`.
+
 ## 2026-12-24: compiler 0.6.16, react 0.6.9, create-forgewp 0.6.15 patch
 
 | Package | Version |
