@@ -25,7 +25,7 @@ Ensure host tools exist before editing:
 
 Before writing any EDL, perform ALL four passes:
 
-1. **Full media inventory:** Download all raw ingredients (OBS MP4s, reference whiteboard/recap MP4s, voiceover MP3s, cropped RGBA PNG overlays). Probe resolution, fps, duration, audio LUFS, silence spans, and PNG RGBA dimensions.
+1. **Full media inventory & dynamic scene classification:** Download all raw ingredients (OBS MP4s, reference whiteboard/recap MP4s, voiceover MP3s, cropped RGBA PNG overlays). Probe resolution, fps, duration, audio LUFS, silence spans, and PNG RGBA dimensions. **Never assume fixed scene numbers** — classify each scene from the chapter's actual folder contents: any scene that ships with a finished whiteboard or recap reference MP4 is a `reference` scene (kept intact), while scenes backed by raw OBS screen recordings + voiceover MP3 are `edited` scenes.
 2. **Word-level voiceover transcription:** Run `faster-whisper` (`small.en`, `int8`, `vad_filter=False`) decoding via `ffmpeg` to 16 kHz `f32le` numpy arrays (avoids PyAV metadata bugs). Cross-reference every inter-word gap `>= 0.30s` with `ffmpeg silencedetect` (`-35dB`, `>= 0.25s`).
 3. **2 fps activity & window-state scan:** Map every OBS start/stop, Windows Task View (`Win+Tab`), desktop flash, private chat/Claude snippet window, blank white Chrome loading tab, VS Code editor, terminal, and WordPress dashboard span.
 4. **1 fps visual micro-audit (NON-NEGOTIABLE):** Extract 1 fps contact sheets over EVERY coding walkthrough, terminal run, hover tooltip, file-tree Explorer click, and browser menu click sequence. Record exact second-level timestamps for:
@@ -59,7 +59,7 @@ Before writing any EDL, perform ALL four passes:
 
 ## 3. Exact Series Chapter Title Card Spec
 
-Always place a silent **`4.000s` (`120 frames`)** title card **between Scene 01 (Cold Open) and Scene 02 (Whiteboard)**:
+Always place a silent **`4.000s` (`120 frames`)** title card **immediately after the Cold Open (Scene 01), before the first main chapter scene**:
 
 - **Tool:** Run bundled `scripts/render_title_card.py`:
   ```bash
@@ -82,9 +82,13 @@ Always place a silent **`4.000s` (`120 frames`)** title card **between Scene 01 
 
 ## 4. Exact Overlay Animation, Button SFX, Scaling & Anchors
 
+### Selective Overlay Usage (CRITICAL)
+- **Use only the overlays that genuinely help the viewer.** Do **not** force `100%` of supplied PNG overlays into the edit.
+- Skip redundant, low-value, or visually crowded overlays, and respect curated folders where only the important overlays are provided.
+
 ### A. Scaling (Pre-scale with Pillow Lanczos)
 - `badge-*`: height `165 px` (default `bottom-right`).
-- `loop-props-*`: `scale = 0.37`, identical size across progressive steps (default `bottom-right`).
+- Progressive multi-step cards (e.g., `loop-props-*`): `scale = 0.37`, identical size across progressive steps (default `bottom-right`).
 - Tall multi-line callouts (e.g., `callout-no-props`, `callout-two-loops`, `callout-three-hooks`): fit inside `840 × 260` (default `bottom-center`).
 - `cmd-*`: fit inside `900 × 120` (default `mid-center`).
 - Standard callouts / hooks / files / classes: `min(0.38, 840/w, 200/h)` (default `bottom-center`).
@@ -93,7 +97,7 @@ Always place a silent **`4.000s` (`120 frames`)** title card **between Scene 01 
 - `bottom-center`: `((1920 - w) // 2, 985 - h)` — default for VS Code callouts/hooks/files.
 - `mid-center`: `((1920 - w) // 2, 540 - h // 2)` — terminal commands (`cmd-*`).
 - `mid-center-hi`: `((1920 - w) // 2, 435 - h // 2)` — browser preview callouts clearing lower post cards.
-- `bottom-right`: `(1920 - w - 56, 995 - h)` — multi-step cards (`loop-props-*`), tall side callouts, badges.
+- `bottom-right`: `(1920 - w - 56, 995 - h)` — progressive multi-step cards (e.g., `loop-props-*`), tall side callouts, badges.
 - `bottom-left`: `(64, 995 - h)` — Gutenberg editor popovers/shortcuts where right sidebar is busy.
 - `top-right`: `(1920 - w - 48, 225)` — clears Chrome bookmarks + WordPress admin bar when bottom text must stay clear.
 
@@ -104,7 +108,7 @@ Match `IMG_2375.mp4` strictly:
   overlay=x=0:y='if(lt(t,1.0),{y_rest_local}+{A}*exp(-6.0*t)*cos(18.849556*t),{y_rest_local})':eval=frame:format=auto:shortest=1,format=rgba
   ```
   **Always pass `format=auto`** on the inner RGBA overlay (otherwise FFmpeg drops alpha to `yuv420p` and draws a black box!). Put the filtergraph in a `-filter_complex_script` file to avoid shell escaping errors.
-- **`anim: "swap"`:** Used for steps 2+ of progressive in-place reveals (`loop-props-2`, `loop-props-3`). Instant clean swap at exact `(x, y)` with zero bounce.
+- **`anim: "swap"`:** Used for steps 2+ of progressive in-place reveals (e.g., `loop-props-2`, `loop-props-3`). Instant clean swap at exact `(x, y)` with zero bounce.
 - **Exit:** **Instant hard-cut exit** (`fade_out = 0.0`). Snap overlay `start` and `end` to exact `30 fps` frame boundaries. Keep `>= 0.25s` clean gap between consecutive non-swap overlays.
 
 ### D. Button SFX Mixing
@@ -138,12 +142,13 @@ Measured across all 31 high-confidence overlay entrances (`sfx_r >= 0.65`) in `c
 
 ## 5. Scene Structure & Transitions
 
-1. **Cold Open (Scene 01):** Teaser preview montage (clean homepage → real homepage → single post → archive) with **`0.4s` dip-to-black** (`0.20s` out + `0.20s` in) between preview clips. No overlays needed here if badges belong in the live tour. **Engineering note:** Always apply `dip-to-black` fades **per beat segment** (`fade=t=in` on segment 0 / `fade=t=out` on the last segment), never by chaining `fade=t=out` and `fade=t=in` on the same concatenated video stream (which zeroes frames outside both windows).
-2. **Chapter Title Card (`scene_01b_title`):** Silent `4.000s` Cabin Sketch Bold card.
-3. **Whiteboard Reference (Scene 02):** Keep reference video intact, leveled to `-16.0 LUFS`, `fade_out: 0.35`.
-4. **Coding / Browser Scenes (Scenes 03–11):** `scene_03` uses `fade_in: 0.35`; all subsequent coding/browser scenes use **direct clean cuts (`fade_in: 0.0`, `fade_out: 0.0`) with `0.6–0.9s` breathing hold** and **ZERO black spacers**.
-5. **Recap Reference (Scene 12):** Keep reference video intact, leveled to `-16.0 LUFS`.
-6. **Master concat:** Concatenate with `-c:v copy -af "aresample=async=1:first_pts=0" -c:a aac -b:a 192k -ar 48000 -ac 2 -movflags +faststart`. Confirm **ZERO concat warnings**.
+**Never assume fixed scene numbers** — build scene order and types from that chapter's own script and delivered assets:
+
+1. **Cold Open (Scene 01):** Build the cold open from **that chapter's own cold-open script/voiceover and screen recordings** (never copy Chapter 7's homepage → single post → archive shot list). Match each spoken beat to the relevant preview/demo footage from that chapter, using **`0.4s` dip-to-black** (`0.20s` out + `0.20s` in) between distinct preview shots. No overlays needed here if badges belong in the live tour. **Engineering note:** Always apply `dip-to-black` fades **per beat segment** (`fade=t=in` on segment 0 / `fade=t=out` on the last segment), never by chaining `fade=t=out` and `fade=t=in` on the same concatenated video stream (which zeroes frames outside both windows).
+2. **Chapter Title Card (`scene_01b_title`):** Silent `4.000s` Cabin Sketch Bold card immediately after the Cold Open.
+3. **Finished Whiteboard / Recap Reference Scenes (ANY scene number):** Any scene that comes with a finished whiteboard or recap reference video (e.g., Scene 02, a mid-chapter whiteboard like Scene 05 in Chapter 8, or the closing recap scene) **stays intact as a `reference` scene** — never treat it as an edited coding scene. Keep its video intact, level audio to `-16.0 LUFS` (`-1.0 dBTP` limiter), and use `fade_out: 0.35` when transitioning from a bright whiteboard into a dark-UI coding scene (and `fade_in: 0.35` when entering a mid-chapter whiteboard from a dark-UI scene if helpful for a smooth visual transition).
+4. **Edited Coding / Browser Scenes (any non-reference scene after the title card):** Use `fade_in: 0.35` when entering directly after a whiteboard reference scene; between consecutive coding/browser scenes, use **direct clean cuts (`fade_in: 0.0`, `fade_out: 0.0`) with `0.6–0.9s` breathing hold** and **ZERO black spacers**.
+5. **Master concat:** Concatenate all scenes in chapter order with `-c:v copy -af "aresample=async=1:first_pts=0" -c:a aac -b:a 192k -ar 48000 -ac 2 -movflags +faststart`. Confirm **ZERO concat warnings**.
 
 ---
 
@@ -160,7 +165,7 @@ Measured across all 31 high-confidence overlay entrances (`sfx_r >= 0.65`) in `c
    - Master within `[-16.5, -15.5] LUFS`, true peak `<= -0.7 dBTP`, A/V duration diff `<= 0.06s` (per-scene `< 0.05s`).
    - Automated black-frame mean-brightness guard (`>= 10.0`) on every scene `START (+0.4s)` and `END (-0.4s)` frame in `qa_scene_edges.jpg`.
    - **Beat-by-beat visual sync sheet (`qa_beat_sync_*.jpg`):** For every coding/UI beat, render start/mid/end frames labeled with `beat_id` and the beat's spoken VO snippet, and visually inspect that the highlighted code/UI matches the spoken clause from start to finish (zero late highlights and zero premature jumps/unhighlights).
-   - `100%` of unique raw PNG overlays used and visually verified on `qa_overlays_*.jpg` (zero occlusion of code/popovers/WP admin bar).
+   - Every overlay *used* in the EDL is visually verified on `qa_overlays_*.jpg` (crisp scale, zero occlusion of code/popovers/WP admin bar, and genuinely helpful to the viewer). Never enforce a `100%` raw PNG usage quota.
    - Inspect `qa_scene_edges.jpg`, click-sync sheet, and live tour sheet before declaring ready.
 5. **Google Drive safety:** Never run `gdrive mutate upload` (or modify sharing permissions) without explicit user confirmation. Keep the local render workspace cached so requested tweaks re-render per scene in under a minute.
 
