@@ -10,6 +10,26 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-29: compiler 0.6.20, react 0.6.10, create-forgewp 0.6.19 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.19 → **0.6.20** |
+| `@forgewp/react` | 0.6.9 → **0.6.10** |
+| `create-forgewp` | 0.6.18 → **0.6.19** |
+
+Existing projects: update both with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
+### Fixes
+
+- **`<WpMenu>` shows the menu from WordPress** (`@forgewp/compiler`, `@forgewp/react`).
+  An exported theme always printed the links from `cms/menus.ts`, so changes in Appearance → Menus
+  didn't show on the site. `<WpMenu location="primary" />` now prints the menu assigned to that location,
+  including sub items, link targets and CSS classes. `cms/menus.ts` still fills the local preview and the
+  first menu WordPress creates. A location with no menu, or an empty one, prints an empty `<nav>`.
+  `<WpMenu>` with `items` or `renderItem`, and `useWpMenu()` outside a hydrated island, still write the
+  `cms/menus.ts` items.
+
 ## 2026-12-25: compiler 0.6.19, create-forgewp 0.6.18 patch
 
 | Package | Version |
