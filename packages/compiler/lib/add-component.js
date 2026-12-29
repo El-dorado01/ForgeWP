@@ -36,7 +36,9 @@ const SHADCN_COMPONENTS_JSON = {
   rsc: false,
   tsx: true,
   tailwind: {
-    config: 'tailwind.config.js',
+    // Empty on Tailwind CSS 4, which has no config file. A name here makes shadcn
+    // install its older Tailwind CSS 3 components.
+    config: '',
     css: 'src/app/globals.css',
     baseColor: 'zinc',
     cssVariables: true,
@@ -190,7 +192,10 @@ export async function addComponent(component, options) {
  */
 function ensureComponentsJson(projectRoot) {
   const targetPath = path.join(projectRoot, 'components.json');
-  if (existsSync(targetPath)) return;
+  if (existsSync(targetPath)) {
+    clearMissingTailwindConfig(projectRoot, targetPath);
+    return;
+  }
 
   // `rsc: true` makes shadcn add 'use client' to its interactive components,
   // which Next.js App Router needs (GAP-017).
@@ -209,6 +214,30 @@ function ensureComponentsJson(projectRoot) {
     console.log(ui.warn(`Could not create components.json: ${err.message}`));
     console.log(ui.detail(`Run "pnpm dlx shadcn@${SHADCN_VERSION} init" to initialize shadcn manually.`));
   }
+}
+
+/**
+ * Projects created before create-forgewp 0.6.21 name a `tailwind.config.js` that
+ * doesn't exist, and shadcn then installs its Tailwind CSS 3 components. Empties
+ * the entry when the file is missing; a project that has the file keeps it.
+ */
+function clearMissingTailwindConfig(projectRoot, componentsJsonPath) {
+  const source = readFileSync(componentsJsonPath, 'utf8');
+  let configFile;
+  try {
+    configFile = JSON.parse(source).tailwind?.config;
+  } catch {
+    return; // shadcn reports the invalid file itself.
+  }
+  if (!configFile || existsSync(path.join(projectRoot, configFile))) return;
+
+  const updated = source.replace(
+    /("tailwind"\s*:\s*\{[^}]*?"config"\s*:\s*)"[^"]*"/,
+    '$1""',
+  );
+  if (updated === source) return;
+  writeFileSync(componentsJsonPath, updated, 'utf8');
+  console.log(ui.detail(`components.json: removed ${configFile}, which doesn't exist (Tailwind CSS 4)`));
 }
 
 const NEXT_CONFIG_FILES = ['next.config.ts', 'next.config.mjs', 'next.config.js', 'next.config.cjs'];
