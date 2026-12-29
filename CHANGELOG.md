@@ -10,6 +10,15 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-29: compiler 0.6.22, create-forgewp 0.6.21 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.21 → **0.6.22** |
+| `create-forgewp` | 0.6.20 → **0.6.21** |
+
+Existing projects: update with `pnpm update @forgewp/compiler`. Components that are already installed don't change.
+
 ### Fixes
 
 - **`forgewp add` installs shadcn's current components.** New projects named a `tailwind.config.js` in
