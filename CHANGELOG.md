@@ -10,6 +10,13 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Fixes
+
+- **`<WpLink>` opens the next page at the top** (`@forgewp/react`). In the dev server, a click kept the
+  scroll position, so the next page could open partway down. It now starts at the top, or at the element
+  a `#hash` names. A link to a section of the same page now scrolls to it as well. Links on the exported
+  site were not affected.
+
 ## 2026-12-29: compiler 0.6.20, react 0.6.10, create-forgewp 0.6.19 patch
 
 | Package | Version |
