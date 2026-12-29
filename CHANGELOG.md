@@ -10,14 +10,15 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
-## 2026-12-29: compiler 0.6.21, create-forgewp 0.6.20 patch
+## 2026-12-29: compiler 0.6.21, react 0.6.11, create-forgewp 0.6.20 patch
 
 | Package | Version |
 | --- | --- |
 | `@forgewp/compiler` | 0.6.20 → **0.6.21** |
+| `@forgewp/react` | 0.6.10 → **0.6.11** |
 | `create-forgewp` | 0.6.19 → **0.6.20** |
 
-Existing projects: update with `pnpm update @forgewp/compiler`, then export again.
+Existing projects: update both with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
 
 ### Fixes
 
@@ -31,6 +32,10 @@ Existing projects: update with `pnpm update @forgewp/compiler`, then export agai
 - **Theme images keep an empty `alt`.** `alt=""` was dropped, so screen readers read out the file name of a
   decorative image.
 - **`width` and `height` of theme images match the image** when the same file is used in two places with different sizes.
+- **`<WpLink>` opens the next page at the top** (`@forgewp/react`). In the dev server, a click kept the
+  scroll position, so the next page could open partway down. It now starts at the top, or at the element
+  a `#hash` names. A link to a section of the same page now scrolls to it as well. Links on the exported
+  site were not affected.
 
 ## 2026-12-29: compiler 0.6.20, react 0.6.10, create-forgewp 0.6.19 patch
 
