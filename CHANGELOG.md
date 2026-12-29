@@ -10,8 +10,28 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-29: compiler 0.6.21, react 0.6.11, create-forgewp 0.6.20 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.20 → **0.6.21** |
+| `@forgewp/react` | 0.6.10 → **0.6.11** |
+| `create-forgewp` | 0.6.19 → **0.6.20** |
+
+Existing projects: update both with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
 ### Fixes
 
+- **Images imported from `src/assets/` show in WordPress.** `import hero from "../assets/hero.jpg"` with
+  `<WpImage src={hero} />` or `<img src={hero} />` exported a broken URL. They now point at the packaged file
+  and get the same WebP sizes as images from `public/`. Small files that Vite inlines are packaged too.
+- **`<WpIcon>` shows in the dev server, and any icon works in WordPress.** The dev server showed a grey square for
+  every icon, and WordPress printed only the 16 icons of the built-in list. A name that is known during export is now
+  read from the project's own icon package and written into the template as SVG. The export warns about a name the
+  package doesn't have. Names that come from WordPress, such as an icon field, still use the built-in list.
+- **Theme images keep an empty `alt`.** `alt=""` was dropped, so screen readers read out the file name of a
+  decorative image.
+- **`width` and `height` of theme images match the image** when the same file is used in two places with different sizes.
 - **`<WpLink>` opens the next page at the top** (`@forgewp/react`). In the dev server, a click kept the
   scroll position, so the next page could open partway down. It now starts at the top, or at the element
   a `#hash` names. A link to a section of the same page now scrolls to it as well. Links on the exported

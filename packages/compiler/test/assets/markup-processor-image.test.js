@@ -107,3 +107,10 @@ describe('Markup Processor — WpImage Transpilation', () => {
     expect(output).toContain('decoding="async"');
   });
 });
+
+describe('Markup Processor — alt text of theme images', () => {
+  it('keeps an empty alt, so screen readers skip a decorative image', () => {
+    const output = processMarkup('<forgewp-image data-src="/assets/logo.svg"></forgewp-image>');
+    expect(output).toContain('alt=""');
+  });
+});
