@@ -187,6 +187,16 @@ export function processMarkup(
         return `<?php forgewp_render_theme_icon(${phpCode}, '${className}', '${provider}'); ?>`;
       }
 
+      // The name is known now: write the icon itself into the template.
+      if (typeof options?.renderIcon === 'function' && /^[a-z0-9_-]+$/i.test(nameAttr)) {
+        const attrs = {};
+        for (const [, key, value] of attrsStr.matchAll(/\s((?:aria|data)-[a-z-]+|role|id)="([^"<]*)"/g)) {
+          attrs[key] = value;
+        }
+        const svg = options.renderIcon({ name: nameAttr, provider, className, attrs });
+        if (svg) return svg;
+      }
+
       return `<?php forgewp_render_theme_icon('${nameAttr}', '${className}', '${provider}'); ?>`;
     },
   );
@@ -366,7 +376,8 @@ if (function_exists('pll_the_languages')) {
       // Build standard HTML attributes for <img> tags
       const htmlAttrs = [];
       if (className) htmlAttrs.push(`class="${className}"`);
-      if (alt) htmlAttrs.push(`alt="${alt}"`);
+      // An image without any alt attribute is read out by its file name.
+      htmlAttrs.push(`alt="${alt}"`);
       if (width) htmlAttrs.push(`width="${width}"`);
       if (height) htmlAttrs.push(`height="${height}"`);
       if (priority) {
@@ -1495,11 +1506,23 @@ function getResponsiveImageAttributes(src, assetGraph, existingAttrs) {
   if (node.sizes && !hasAttribute('sizes')) {
     attributes.push(`sizes="${node.sizes}"`);
   }
-  if (node.width && !hasAttribute('width')) {
-    attributes.push(`width="${node.width}"`);
-  }
-  if (node.height && !hasAttribute('height')) {
-    attributes.push(`height="${node.height}"`);
+  // The graph keeps one node per file, so node.width can come from another place that
+  // shows the same image. Read the image's own size from its largest variant.
+  const largest = variants.reduce((a, b) => (Number(b.width) > Number(a.width) ? b : a));
+  const intrinsic = Number(largest.height) > 0 ? largest : node;
+  const ratio = Number(intrinsic.height) / Number(intrinsic.width);
+  if (ratio > 0) {
+    const given = (name) => {
+      const match = String(existingAttrs).match(new RegExp(`\\b${name}\\s*=\\s*["']?(\\d+)`, 'i'));
+      return match ? Number(match[1]) : null;
+    };
+    if (!hasAttribute('width') && !hasAttribute('height')) {
+      attributes.push(`width="${intrinsic.width}"`, `height="${intrinsic.height}"`);
+    } else if (!hasAttribute('height') && given('width')) {
+      attributes.push(`height="${Math.round(given('width') * ratio)}"`);
+    } else if (!hasAttribute('width') && given('height')) {
+      attributes.push(`width="${Math.round(given('height') / ratio)}"`);
+    }
   }
 
   return attributes;

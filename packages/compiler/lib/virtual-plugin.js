@@ -59,6 +59,13 @@ export function forgewpVirtualPlugin(options = {}) {
 
   return {
     name: 'forgewp-virtual-runtime',
+    config(_config, env) {
+      // <WpIcon> loads the icon package on demand; prepare it so the first icon doesn't
+      // make the dev server reload the page.
+      if (env?.command === 'serve' && hasPackage('lucide-react')) {
+        return { optimizeDeps: { include: ['lucide-react'] } };
+      }
+    },
     configResolved(config) { development = config.command === 'serve'; },
     async buildStart() {
       if (!development) return;
@@ -377,6 +384,13 @@ export function forgewpVirtualPlugin(options = {}) {
           );
         } else {
           unwrapLogic.push(`const modsData = {};`);
+        }
+
+        // 7. Icons: the browser can't import a bare package name by itself, so <WpIcon>
+        // needs a loader that Vite has resolved.
+        if (development && hasPackage('lucide-react') && hasPackage('@forgewp/react')) {
+          imports.push(`import { registerIconProvider } from '@forgewp/react';`);
+          unwrapLogic.push(`registerIconProvider('lucide', () => import('lucide-react'));`);
         }
 
         return `

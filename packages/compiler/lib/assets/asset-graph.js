@@ -139,6 +139,17 @@ export class AssetGraph {
     if (this.nodes.has(withoutSlash)) return this.nodes.get(withoutSlash);
     if (this.nodes.has(withSlash)) return this.nodes.get(withSlash);
 
+    // An imported file (`import hero from '../assets/hero.jpg'`) reaches the markup as
+    // its path in the project. The graph knows it by the import specifier instead.
+    const imported = withoutSlash.match(/^__FORGEWP_ASSET__(.+)$/);
+    if (imported) {
+      const file = path.resolve(this.themeRoot, imported[1]);
+      const matches = this.getAllAssets().filter(
+        (node) => node.resolvedPath && path.resolve(node.resolvedPath) === file,
+      );
+      return matches.find((node) => node.variants?.length) || matches[0] || null;
+    }
+
     // Match Next.js hashed static media URLs (e.g. /assets/media/hero.a1b2c3d4.png or /_next/static/media/hero.a1b2c3d4.png)
     const nextMediaMatch = withoutSlash.match(
       /^(?:_next\/static\/media|assets\/media)\/([^/?#]+)\.([a-f0-9]{6,16})\.([a-z0-9]+)$/i,
