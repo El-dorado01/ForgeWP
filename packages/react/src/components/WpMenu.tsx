@@ -1,5 +1,5 @@
 import React from "react";
-import { useWpMenu } from "../hooks";
+import { isForgeWpCompileTime, useWpMenu } from "../hooks";
 import type { WpMenuItem, WpMenuLocation } from "../types";
 
 export interface WpMenuProps {
@@ -25,8 +25,9 @@ export interface WpMenuProps {
  * This component is framework-level infrastructure — it contains no
  * styling assumptions beyond className passthrough.
  *
- * The ForgeWP compiler transforms this into a wp_nav_menu() call
- * registered to the given location.
+ * On export, the compiler replaces the items with PHP that prints the menu assigned
+ * to the location in WordPress. Menus with `items` or `renderItem` keep the items
+ * known at build time.
  */
 export function WpMenu({
   items: manualItems,
@@ -40,8 +41,18 @@ export function WpMenu({
   const { items: dynamicItems } = useWpMenu(location);
   const items = (manualItems as WpMenuItem[] | undefined) || dynamicItems;
 
+  // Read by compileMenuMarkers() in @forgewp/compiler, which removes them.
+  const liveMenu =
+    !manualItems && !renderItem && isForgeWpCompileTime()
+      ? {
+          "data-forgewp-menu": location,
+          "data-forgewp-menu-link": linkClassName,
+          "data-forgewp-menu-submenu": submenuClassName,
+        }
+      : undefined;
+
   return (
-    <nav className={className} aria-label={ariaLabel || undefined}>
+    <nav className={className} aria-label={ariaLabel || undefined} {...liveMenu}>
       {items.map((item, idx) => {
         if (renderItem) {
           return <React.Fragment key={item.id ?? idx}>{renderItem(item, idx)}</React.Fragment>;

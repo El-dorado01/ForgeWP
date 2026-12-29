@@ -1,6 +1,7 @@
 import { markInteractiveLoops } from './interactive-loops.js';
 import { processR2NativeMarkers } from './r2-native-markers.js';
 import { compileConditionMarkers } from './wordpress-conditions.js';
+import { compileMenuMarkers } from './wordpress-menus.js';
 /**
  * Process markup: fix nav links, replace ForgeWP dynamic template tags with PHP equivalents, etc.
  *
@@ -227,6 +228,9 @@ export function processMarkup(
       return `<?php echo forgewp_get_meta_value( '${key}', '${cleanDecoded}', ${isRichText ? 'true' : 'false'}, ${phpPostId} ); ?>`;
     },
   );
+
+  // ── <WpMenu> → the menu assigned in WordPress ──
+  processed = compileMenuMarkers(processed);
 
   // ── Dynamic Custom Menus ──
   processed = processed.replace(

@@ -46,7 +46,7 @@ import {
   type TermResource,
 } from './runtime/index.js';
 
-function isForgeWpCompileTime(): boolean {
+export function isForgeWpCompileTime(): boolean {
   return (
     typeof window !== 'undefined' &&
     (window as any)._forgeWpCompileTime === true
