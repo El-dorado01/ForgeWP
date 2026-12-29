@@ -77,6 +77,25 @@ describe('addComponent', () => {
     expect(execSync).not.toHaveBeenCalled();
   });
 
+  it('leaves the Tailwind config empty so shadcn installs its Tailwind CSS 4 components', async () => {
+    const file = path.join(projectRoot, 'components.json');
+    const config = () => JSON.parse(readFileSync(file, 'utf8')).tailwind.config;
+    await addComponent('navbar', { style: 'shadcn' });
+    expect(config()).toBe('');
+
+    // A project from an older create-forgewp names a file that doesn't exist.
+    const older = '{\n  "tailwind": {\n    "config": "tailwind.config.js",\n    "css": "src/app/globals.css"\n  }\n}\n';
+    writeFileSync(file, older, 'utf8');
+    await addComponent('404', { style: 'shadcn' });
+    expect(readFileSync(file, 'utf8')).toBe(older.replace('tailwind.config.js', ''));
+
+    // A project that has the file keeps it.
+    writeFileSync(file, older, 'utf8');
+    writeFileSync(path.join(projectRoot, 'tailwind.config.js'), 'export default {};', 'utf8');
+    await addComponent('hero-section', { style: 'shadcn' });
+    expect(readFileSync(file, 'utf8')).toBe(older);
+  });
+
   it('runs a pinned shadcn version for shadcn components and explains a failure', async () => {
     vi.mocked(execSync).mockImplementation(() => {
       throw new Error('Request was cancelled');

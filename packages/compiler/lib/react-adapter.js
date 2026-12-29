@@ -1363,7 +1363,7 @@ export default translations;
       rsc: false,
       tsx: true,
       tailwind: {
-        config: 'tailwind.config.js',
+        config: '',
         css: 'src/app/globals.css',
         baseColor: 'zinc',
         cssVariables: true,

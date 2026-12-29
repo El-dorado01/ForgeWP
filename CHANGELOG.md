@@ -10,6 +10,12 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Fixes
+
+- **`forgewp add` installs shadcn's current components.** New projects named a `tailwind.config.js` in
+  `components.json` that doesn't exist, so shadcn installed its older Tailwind CSS 3 components. The entry is now
+  empty, and `forgewp add` empties it in existing projects where the file is missing.
+
 ## 2026-12-29: compiler 0.6.21, react 0.6.11, create-forgewp 0.6.20 patch
 
 | Package | Version |
