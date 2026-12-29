@@ -24,7 +24,9 @@ import {
 } from './diagnostics.js';
 
 // Import newly refactored modular helpers
-import { processMarkup } from './markup-processor.js';
+import { processMarkup as processThemeMarkup } from './markup-processor.js';
+import { createIconRenderer } from './theme-icons.js';
+import { createImportedAssetReplacer } from './assets/imported-assets.js';
 import { applyDeclaredDefaults } from './wordpress-conditions.js';
 import {
   buildStyleCss,
@@ -143,6 +145,9 @@ export async function generateTheme({
 
   mkdirSync(outDir, { recursive: true });
   const effectiveAssetGraph = assetGraph || scanAssetGraph(themeRoot);
+  const renderIcon = await createIconRenderer(themeRoot);
+  const processMarkup = (html, textDomain, richTextKeys, graph, options = {}) =>
+    processThemeMarkup(html, textDomain, richTextKeys, graph, { renderIcon, ...options });
 
   // Pre-warm the icon library cache asynchronously to speed up block transpilation
   await warmupIconCache(themeRoot);
@@ -422,19 +427,11 @@ export async function generateTheme({
   }
   const packaged = await adapter.packageAssets(themeRoot, outDir, { islands: hydrationIslands });
 
-  const replaceAssetPlaceholders = (markup) => {
-    if (!markup) return '';
-    return markup.replace(
-      /__FORGEWP_ASSET__([a-zA-Z0-9_\-\.\/]+)/g,
-      (match, srcPath) => {
-        const assetFile = packaged.assetFiles[srcPath];
-        if (assetFile) {
-          return `<?php echo esc_url( get_template_directory_uri() ); ?>/${assetFile}`;
-        }
-        return `<?php echo esc_url( get_template_directory_uri() ); ?>/${srcPath}`;
-      },
-    );
-  };
+  const replaceAssetPlaceholders = createImportedAssetReplacer({
+    themeRoot,
+    outDir,
+    assetFiles: packaged.assetFiles,
+  });
 
   let hydrationManifestJson = '{}';
   let hydrationData = null;
