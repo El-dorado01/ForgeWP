@@ -42,6 +42,11 @@ and a new, empty **Unreleased** section starts above it.
   `<WpRepeater>` shows its rows.
 - **Repeater rows edited on the homepage show without ACF Pro.** The boxes saved, but the page kept the default rows.
 
+- **`style: 'shadcn'` in `wp.config.ts` rounds the corners** (`@forgewp/compiler`, `@forgewp/react`). `<PresetsStyle />`
+  ignored it, so `rounded-sm`, `rounded-md` and `rounded-lg` stayed square in development and in WordPress. Themes with
+  `style: 'shadcn'` now get 4, 6 and 8 px corners there. For square ones, set `style: 'forgewp'` or use
+  `<PresetsStyle style="forgewp" />`.
+
 ### Next.js
 
 - **`<WpImage>` and `<WpRepeater>` work in Server Components** (`@forgewp/react`), with fields from

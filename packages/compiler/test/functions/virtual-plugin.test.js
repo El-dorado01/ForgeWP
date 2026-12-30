@@ -135,6 +135,42 @@ describe('dev presets from wp.config.ts', () => {
   });
 });
 
+describe('style from wp.config.ts', () => {
+  it.each(['serve', 'build'])('reaches <PresetsStyle /> in `vite %s`', async (command) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forgewp-style-test-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'style-theme', type: 'module' }));
+      fs.writeFileSync(
+        path.join(dir, 'wp.config.ts'),
+        `export default { name: 'T', slug: 't', version: '0.1.0', style: 'shadcn' };`,
+      );
+      const plugin = forgewpVirtualPlugin({ projectRoot: dir });
+      plugin.configResolved({ command });
+      await plugin.buildStart.call({});
+      expect(plugin.load('\0virtual:forgewp-runtime')).toContain('window._forgeWpThemeStyle = "shadcn";');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('sets the corners, and a `style` prop wins', async () => {
+    const { PresetsStyle } = await import('../../../react/src/components/PresetsStyle.tsx');
+    const css = (props) => JSON.stringify(PresetsStyle(props));
+    const had = 'window' in globalThis;
+    const previous = globalThis.window;
+    try {
+      globalThis.window = {};
+      expect(css({})).toContain('--radius: 0px;');
+      globalThis.window = { _forgeWpThemeStyle: 'shadcn' };
+      expect(css({})).toContain('--radius: 0.5rem;');
+      expect(css({ style: 'forgewp' })).toContain('--radius: 0px;');
+    } finally {
+      if (had) globalThis.window = previous;
+      else delete globalThis.window;
+    }
+  });
+});
+
 describe('palette slugs that clash with WordPress classes', () => {
   it('warns for text, link and border slugs only', async () => {
     const { findClashingPaletteSlugs, paletteSlugWarning } = await import('../../lib/palette-slugs.js');

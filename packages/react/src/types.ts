@@ -164,6 +164,7 @@ declare global {
     _forgeWpMockForms?: Record<string, any>;
     _forgeWpMockTranslations?: Record<string, any>;
     _forgeWpCompileTime?: boolean;
+    _forgeWpThemeStyle?: string;
     forgeWpHydration?: ForgeWpHydration;
     forgeWpLocale?: string;
     forgeWpTranslations?: {
