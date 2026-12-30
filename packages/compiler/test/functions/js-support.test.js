@@ -291,7 +291,7 @@ export default defineBlock({
       'src/components/forms/QuoteForm.jsx',
       'cms/editables/about-page.js',
       'cms/editables/sections/hero-banner.js',
-      'cms/editables/home.js',
+      'cms/editables/front-page.js', // --page=home is the front page
       'src/components/HeroBanner.jsx',
     ];
     for (const rel of expectedJsFiles) {
