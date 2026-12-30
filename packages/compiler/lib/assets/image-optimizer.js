@@ -216,7 +216,14 @@ export async function optimizeImageFile(inputPath, options = {}) {
 
   if (cache) {
     const cached = cache.get(hash);
-    if (cached && cached.variants && cached.variants.every((v) => existsSync(v.path))) {
+    // The cache stores where each variant was written, not a copy of it. After a
+    // theme is renamed or its project folder is copied, those files can still
+    // exist in the old place, so only reuse them from this export's own folder.
+    if (
+      cached?.variants?.every(
+        (v) => path.dirname(v.path) === path.resolve(outputDir) && existsSync(v.path),
+      )
+    ) {
       return { ...cached, cached: true };
     }
   }
