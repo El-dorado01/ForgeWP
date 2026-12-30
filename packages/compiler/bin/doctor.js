@@ -19,6 +19,7 @@ import {
   evaluateTargetCompatibility,
   writeRouteCapabilityManifest,
 } from "../lib/route-manifest.js";
+import { editableTargetWarnings } from "../lib/editable-targets.js";
 import { postTypeTemplateWarnings } from "../lib/post-types.js";
 import { createUi, formatDuration } from "../lib/terminal-ui.js";
 
@@ -229,6 +230,15 @@ runCheck("Post Type Templates", () => {
   const decoupled = cliOptions.target === "decoupled" || process.env.FORGEWP_DEPLOYMENT_MODE === "decoupled";
   if (frameworkAdapter === "nextjs" && decoupled) return null;
   const warnings = postTypeTemplateWarnings(projectRoot, loadedConfig || {});
+  for (const { details } of warnings) for (const line of details) console.log(line);
+  return warnings.map(({ message }) => message).join(" ") || null;
+});
+
+// 3.6 Field files in cms/editables that match no page
+runCheck("Editable Page Fields", () => {
+  const decoupled = cliOptions.target === "decoupled" || process.env.FORGEWP_DEPLOYMENT_MODE === "decoupled";
+  if (frameworkAdapter === "nextjs" && decoupled) return null;
+  const warnings = editableTargetWarnings(projectRoot, loadedConfig || {});
   for (const { details } of warnings) for (const line of details) console.log(line);
   return warnings.map(({ message }) => message).join(" ") || null;
 });
