@@ -10,14 +10,15 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
-## 2026-12-30: compiler 0.6.23, create-forgewp 0.6.22 patch
+## 2026-12-30: compiler 0.6.23, react 0.6.12, create-forgewp 0.6.22 patch
 
 | Package | Version |
 | --- | --- |
 | `@forgewp/compiler` | 0.6.22 → **0.6.23** |
+| `@forgewp/react` | 0.6.11 → **0.6.12** |
 | `create-forgewp` | 0.6.21 → **0.6.22** |
 
-Existing projects: update with `pnpm update @forgewp/compiler`, then export again.
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
 
 ### Improvements
 
