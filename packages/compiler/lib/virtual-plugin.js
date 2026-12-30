@@ -1,10 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadConfig } from './load-config.js';
 import { buildFormsPreviewData, formsPreviewScript } from './forms-preview.js';
 import { buildDevPresets, devPresetsScript } from './dev-presets.js';
 import { sampleImageFallbackScript } from './sample-images.js';
 import { findDataModule, findWpConfigPath, WP_CONFIG_CANDIDATES } from './project-language.js';
+
+const GENERATED_PAGES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'php-builders.js');
 
 /**
  * ForgeWP Vite Virtual Plugin
@@ -218,6 +221,15 @@ export function forgewpVirtualPlugin(options = {}) {
     },
 
     load(id) {
+      const [file, query = ''] = id.split('?');
+      if (file.endsWith('.css') && !file.includes('/node_modules/') && !/\b(?:raw|url)\b/.test(query) && fs.existsSync(file)) {
+        // Tailwind reads the project's own files only. The pages that an export adds, such as
+        // the 404 and "Coming next" pages, need their classes too.
+        const css = fs.readFileSync(file, 'utf8');
+        if (!/@import\s+(?:url\()?['"]tailwindcss['"]/.test(css)) return null;
+        const source = path.relative(path.dirname(file), GENERATED_PAGES).replaceAll('\\', '/');
+        return `${css}\n@source "${source}";\n`;
+      }
       if (id === RESOLVED_RUNTIME_ID) {
         const cmsDir = path.join(projectRoot, 'cms');
         const hasWooCommerce = hasPackage('@forgewp/woocommerce');

@@ -45,6 +45,18 @@ export function processMarkup(
     "href=\"<?php echo esc_url( function_exists( 'pll_home_url' ) ? pll_home_url( function_exists( 'pll_current_language' ) ? pll_current_language() : '' ) : home_url( '/' ) ); ?>\"",
   );
 
+  // ── Custom WpImage Primitives ──
+  // Runs before the token passes below: a value from WordPress (a photo field, a
+  // translated alt, a post title) is still a __FORGEWP_…__ marker here. Once it is a
+  // <?php … ?> tag, the `?>` would end the <forgewp-image …> match early and cut the
+  // image in half.
+  processed = processed
+    .replace(/<forgewp-image\s+([^>]*)\/?>/g, (_match, attrsStr) =>
+      compileImage(attrsStr, { textDomain, richTextKeys, assetGraph }),
+    )
+    .replace(/<\/forgewp-image>/g, '');
+  processed = compilePlainImageSources(processed);
+
   // R2: live terms/comments loops, post id/path, comment count (before generic tokens).
   processed = processR2NativeMarkers(processed);
 
@@ -211,7 +223,10 @@ export function processMarkup(
   processed = processed.replace(
     /__FORGEWP_META_([a-zA-Z0-9_-]+)(?:_POST_(front|[0-9]+))?_DEFAULT_(.*?)__/gi,
     (match, key, postId, defaultValEncoded) => {
-      const decoded = decodeURIComponent(defaultValEncoded);
+      const decoded = decodeTokenDefault(defaultValEncoded);
+      if (IMPORTED_ASSET_RE.test(decoded)) {
+        return `<?php echo esc_url( ${imageUrlExpr({ kind: 'meta', key, postId, fallback: decoded })} ); ?>`;
+      }
       const escapedDecoded = decoded.replace(/'/g, "\\'");
       const cleanDecoded = escapedDecoded.replace(
         /__FORGEWP_I18N_([^_](?:[^_]|_(?!_))*?)__/gi,
@@ -329,106 +344,6 @@ if (function_exists('pll_the_languages')) {
     },
   );
   processed = processed.replace(/<\/forgewp-language-switcher>/g, '');
-
-  // ── Custom WpImage Primitives ──
-  // Runs before the useWpI18n step below: a translated alt is still a
-  // __FORGEWP_I18N_…__ marker here. Once it is a <?php … ?> tag, the `?>`
-  // would end the <forgewp-image …> match early and cut the image in half.
-  processed = processed.replace(
-    /<forgewp-image\s+([^>]*)\/?>/g,
-    (match, attrsStr) => {
-      const getAttr = (name) => {
-        const regex = new RegExp(
-          `data-${name}=(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
-        );
-        const m = attrsStr.match(regex);
-        return m ? m[1] || m[2] || m[3] || '' : '';
-      };
-
-      const id = getAttr('id');
-      const field = getAttr('field');
-      const src = getAttr('src');
-      const size = getAttr('size') || 'full';
-      const className = getAttr('class-name') || getAttr('class');
-      const alt = getAttr('alt');
-      const width = getAttr('width');
-      const height = getAttr('height');
-      const priority = getAttr('priority') === 'true';
-      const loading = getAttr('loading') || (priority ? 'eager' : 'lazy');
-      const decoding = getAttr('decoding') || 'async';
-      const sizes = getAttr('sizes');
-
-      // Build PHP attribute array for wp_get_attachment_image
-      const phpAttrs = [];
-      if (className)
-        phpAttrs.push(`'class' => '${className.replace(/'/g, "\\'")}'`);
-      if (alt) phpAttrs.push(`'alt' => ${i18nPhpExpr(alt, textDomain)}`);
-      if (sizes) phpAttrs.push(`'sizes' => '${sizes.replace(/'/g, "\\'")}'`);
-      if (priority) {
-        phpAttrs.push(`'fetchpriority' => 'high'`);
-        phpAttrs.push(`'loading' => 'eager'`);
-      } else {
-        if (loading) phpAttrs.push(`'loading' => '${loading}'`);
-        if (decoding) phpAttrs.push(`'decoding' => '${decoding}'`);
-      }
-      const phpAttrStr = `array( ${phpAttrs.join(', ')} )`;
-
-      // Build standard HTML attributes for <img> tags
-      const htmlAttrs = [];
-      if (className) htmlAttrs.push(`class="${className}"`);
-      // An image without any alt attribute is read out by its file name.
-      htmlAttrs.push(`alt="${alt}"`);
-      if (width) htmlAttrs.push(`width="${width}"`);
-      if (height) htmlAttrs.push(`height="${height}"`);
-      if (priority) {
-        htmlAttrs.push(`fetchpriority="high"`);
-        htmlAttrs.push(`loading="eager"`);
-      } else {
-        if (loading) htmlAttrs.push(`loading="${loading}"`);
-        if (decoding) htmlAttrs.push(`decoding="${decoding}"`);
-      }
-      if (sizes) htmlAttrs.push(`sizes="${sizes}"`);
-      const responsiveAttrs = getResponsiveImageAttributes(
-        src,
-        assetGraph,
-        htmlAttrs,
-      );
-      htmlAttrs.push(...responsiveAttrs);
-      const extraHtmlStr =
-        htmlAttrs.length > 0 ? ' ' + htmlAttrs.join(' ') : '';
-      const isNumericSrc = id || (/^\d+$/.test(src) ? src : null);
-      const isFeaturedImg =
-        field === 'featuredImage' ||
-        field === 'featured_image' ||
-        src === 'featuredImage' ||
-        src === 'featured_image';
-
-      if (isNumericSrc) {
-        return `<?php echo wp_get_attachment_image( ${isNumericSrc}, '${size}', false, ${phpAttrStr} ); ?>`;
-      } else if (isFeaturedImg) {
-        return `<?php echo wp_get_attachment_image( get_post_thumbnail_id( get_the_ID() ), '${size}', false, ${phpAttrStr} ); ?>`;
-      } else if (field) {
-        return `<?php
-  $img_val = get_post_meta( get_the_ID(), '${field}', true );
-  if ( is_numeric( $img_val ) ) {
-      echo wp_get_attachment_image( $img_val, '${size}', false, ${phpAttrStr} );
-  } elseif ( ! empty( $img_val ) ) {
-      echo '<img src="' . esc_url( $img_val ) . '"' . esc_attr( '${extraHtmlStr.replace(/ alt="[^"]*"/, '')}' ) . ${alt ? `' alt="' . esc_attr( ${i18nPhpExpr(alt, textDomain)} ) . '"' . ` : ''}' />';
-  }
-  ?>`;
-      } else if (src) {
-        if (/^https?:\/\//i.test(src) || /^\/\//.test(src)) {
-          return `<img src="${src}"${extraHtmlStr} />`;
-        }
-        // Local theme asset path (the WebP fallback when variants exist)
-        const cleanPath = (responsiveAttrs.length > 0 ? getResponsiveFallbackSrc(src, assetGraph) || src : src).replace(/^(\/|\.\/|@\/)+/, '');
-        return `<img src="<?php echo esc_url( get_theme_file_uri( '${cleanPath}' ) ); ?>"${extraHtmlStr} />`;
-      } else {
-        return `<img src="<?php echo esc_url( get_theme_file_uri( 'assets/image-placeholder.png' ) ); ?>"${extraHtmlStr} />`;
-      }
-    },
-  );
-  processed = processed.replace(/<\/forgewp-image>/g, '');
 
   // ── useWpI18n strings → esc_html__() ──
   // Matches __FORGEWP_I18N_<text>__ and emits <?php echo esc_html__('text', 'textdomain'); ?>
@@ -1113,6 +1028,241 @@ export function jsonEscapePhpInIslandProps(html) {
   }
 }
 
+const IMPORTED_ASSET_RE = /^__FORGEWP_ASSET__[a-zA-Z0-9_\-./]+$/;
+
+const phpString = (value) => `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+
+/** The default value carried by a hook's marker, without the export's encodeURIComponent() wrapper. */
+function decodeTokenDefault(encoded) {
+  return decodeURIComponent(encoded || '').replace(
+    /^__FORGEWP_URLENCODE_START__([\s\S]*)__FORGEWP_URLENCODE_END__$/,
+    '$1',
+  );
+}
+
+/**
+ * The image behind a default value: a path, a URL, an attachment ID, or an image object
+ * that the hook turned into JSON.
+ * @returns {{ src: string, alt?: string, width?: number, height?: number }|null}
+ */
+function parseImageDefault(value) {
+  if (!value || /^(?:null|undefined|false|0|\{\}|\[\])$/.test(value)) return null;
+  if (value.startsWith('{')) {
+    try {
+      const image = JSON.parse(value);
+      const src = image.url || image.src || image.id;
+      return src ? { ...image, src: String(src) } : null;
+    } catch {
+      return null;
+    }
+  }
+  return { src: value };
+}
+
+/**
+ * Reads an image source that is a single marker, so its value is only known in WordPress.
+ * @param {string} src
+ * @returns {{ kind: string, key: string, postId?: string, fallback?: string }|null}
+ */
+function parseImageToken(src) {
+  let m = src.match(/^__FORGEWP_META_([a-zA-Z0-9_-]+?)(?:_POST_(front|[0-9]+))?_DEFAULT_(.*)__$/i);
+  if (m) return { kind: 'meta', key: m[1], postId: m[2], fallback: decodeTokenDefault(m[3].replace(/&#x27;|&#39;/gi, "'")) };
+  m = src.match(/^__FORGEWP_CUSTOM_FIELD__([a-zA-Z0-9_-]+)__$/);
+  if (m) return { kind: 'field', key: m[1] };
+  m = src.match(/^__FORGEWP_REPEATER_FIELD_([a-zA-Z0-9_-]+)__$/);
+  if (m) return { kind: 'row', key: m[1] };
+  m = src.match(/^__FORGEWP_(OPTION|THEME_MOD)_([a-zA-Z0-9_-]+?)(?:_DEFAULT_(.*))?__$/);
+  if (m) return { kind: m[1] === 'OPTION' ? 'option' : 'themeMod', key: m[2], fallback: decodeTokenDefault(m[3]?.replace(/&#x27;|&#39;/gi, "'")) };
+  return null;
+}
+
+/** PHP for the stored value of an image marker: an attachment ID, a URL, or empty. */
+function imageValueExpr({ kind, key, postId }) {
+  switch (kind) {
+    case 'meta': {
+      const post = !postId ? '' : postId.toLowerCase() === 'front' ? ', forgewp_resolve_front_page_id()' : `, ${postId}`;
+      return `forgewp_get_image_value( '${key}'${post} )`;
+    }
+    case 'row':
+      return `isset( $row['${key}'] ) ? $row['${key}'] : ''`;
+    case 'option':
+      return `get_option( '${key}' )`;
+    case 'themeMod':
+      return `get_theme_mod( '${key}' )`;
+    default:
+      return `get_post_meta( get_the_ID(), '${key}', true )`;
+  }
+}
+
+/** PHP for the URL of an image marker, or of its default while WordPress has no value. */
+function imageUrlExpr(token) {
+  const fallback = parseImageDefault(token.fallback)?.src;
+  const value = `forgewp_resolve_image_source( ${imageValueExpr(token)} )`;
+  if (!fallback) return value;
+  // The shape createImportedAssetReplacer() knows, for an image imported from src/assets.
+  const fallbackExpr = IMPORTED_ASSET_RE.test(fallback)
+    ? `get_theme_file_uri( '${fallback}' )`
+    : `forgewp_resolve_image_source( ${phpString(fallback)} )`;
+  return `${value} ?: ${fallbackExpr}`;
+}
+
+/** `<img src={useWpMeta('photo', …)}>`: the attachment's URL, or the packaged default. */
+function compilePlainImageSources(html) {
+  return html.replace(/<img\b[^>]*>/gi, (tag) =>
+    tag.replace(/\ssrc="(__FORGEWP_[^"]*)"/, (attr, src) => {
+      const token = parseImageToken(src);
+      return token ? ` src="<?php echo esc_url( ${imageUrlExpr(token)} ); ?>"` : attr;
+    }),
+  );
+}
+
+/** A PHP expression for attribute text that may hold any hook marker. */
+function attributePhpExpr(value, options) {
+  if (!hasDynamicMarker(value)) return i18nPhpExpr(value, options.textDomain);
+  const parts = [];
+  const compiled = processMarkup(value, options.textDomain, options.richTextKeys);
+  for (const part of compiled.split(/(<\?php[\s\S]*?\?>)/)) {
+    if (!part) continue;
+    const php = part.match(/^<\?php\s+echo\s+([\s\S]*?);?\s*\?>$/);
+    if (php) parts.push(`( ${php[1]} )`);
+    else if (!part.startsWith('<?php')) parts.push(i18nPhpExpr(part, options.textDomain));
+  }
+  return parts.join(' . ') || "''";
+}
+
+const hasDynamicMarker = (value) => /__FORGEWP_(?!I18N_)/.test(value);
+
+/** Compiles the attributes of one <forgewp-image> (what <WpImage> renders during export). */
+function compileImage(attrsStr, options) {
+  const getAttr = (name) => {
+    const regex = new RegExp(`data-${name}=(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`);
+    const m = attrsStr.match(regex);
+    return m ? m[1] || m[2] || m[3] || '' : '';
+  };
+  const priority = getAttr('priority') === 'true';
+  return renderImage(
+    {
+      id: getAttr('id'),
+      field: getAttr('field'),
+      src: getAttr('src'),
+      size: getAttr('size') || 'full',
+      className: getAttr('class-name') || getAttr('class'),
+      alt: getAttr('alt'),
+      width: getAttr('width'),
+      height: getAttr('height'),
+      priority,
+      loading: getAttr('loading') || (priority ? 'eager' : 'lazy'),
+      decoding: getAttr('decoding') || 'async',
+      sizes: getAttr('sizes'),
+      extra: extraImageAttrs(attrsStr),
+    },
+    options,
+  );
+}
+
+/** Attributes that <WpImage> passes on to the image as they are, such as style, title or data-*. */
+function extraImageAttrs(attrsStr) {
+  const own = /^(?:class|data-(?:src|id|field|size|class-name|alt|width|height|priority|loading|decoding|sizes|placeholder|blur-data-url|optimize))$/;
+  return [...attrsStr.matchAll(/([a-zA-Z_:][\w:.-]*)="([^"]*)"/g)]
+    .filter(([, name]) => !own.test(name))
+    .map(([, name, value]) => ({ name, value }));
+}
+
+function renderImage(image, options) {
+  const { id, field, src, size, className, alt, width, height, priority, loading, decoding, sizes, extra = [] } = image;
+  const { textDomain, assetGraph } = options;
+
+  // PHP attribute array for wp_get_attachment_image
+  const phpAttrs = [];
+  if (className) phpAttrs.push(`'class' => ${hasDynamicMarker(className) ? attributePhpExpr(className, options) : `'${className.replace(/'/g, "\\'")}'`}`);
+  if (alt) phpAttrs.push(`'alt' => ${attributePhpExpr(alt, options)}`);
+  if (sizes) phpAttrs.push(`'sizes' => '${sizes.replace(/'/g, "\\'")}'`);
+  if (priority) {
+    phpAttrs.push(`'fetchpriority' => 'high'`);
+    phpAttrs.push(`'loading' => 'eager'`);
+  } else {
+    if (loading) phpAttrs.push(`'loading' => '${loading}'`);
+    if (decoding) phpAttrs.push(`'decoding' => '${decoding}'`);
+  }
+  for (const { name, value } of extra) phpAttrs.push(`'${name}' => ${attributePhpExpr(value, options)}`);
+  const attachment = (idExpr) =>
+    `wp_get_attachment_image( ${idExpr}, '${size}', false, array( ${phpAttrs.join(', ')} ) )`;
+
+  // HTML attributes for <img> tags
+  const htmlAttrs = [];
+  if (className) htmlAttrs.push(`class="${className}"`);
+  // An image without any alt attribute is read out by its file name.
+  htmlAttrs.push(
+    `alt="${hasDynamicMarker(alt) ? `<?php echo esc_attr( ${attributePhpExpr(alt, options)} ); ?>` : alt}"`,
+  );
+  if (width) htmlAttrs.push(`width="${width}"`);
+  if (height) htmlAttrs.push(`height="${height}"`);
+  if (priority) {
+    htmlAttrs.push(`fetchpriority="high"`);
+    htmlAttrs.push(`loading="eager"`);
+  } else {
+    if (loading) htmlAttrs.push(`loading="${loading}"`);
+    if (decoding) htmlAttrs.push(`decoding="${decoding}"`);
+  }
+  if (sizes) htmlAttrs.push(`sizes="${sizes}"`);
+  for (const { name, value } of extra) {
+    htmlAttrs.push(`${name}="${hasDynamicMarker(value) ? `<?php echo esc_attr( ${attributePhpExpr(value, options)} ); ?>` : value}"`);
+  }
+  const img = (url, extra = []) => `<img src="${url}" ${[...htmlAttrs, ...extra].join(' ')} />`;
+
+  // The value is only known in WordPress. While it's empty, the default image shows, with
+  // the same packaged file and WebP sizes as any other theme image.
+  const dynamic = (token) => {
+    const fallback = parseImageDefault(token.fallback);
+    const fallbackImg = fallback
+      ? renderImage(
+          {
+            ...image,
+            id: '',
+            field: '',
+            src: fallback.src,
+            alt: alt || escapeAttr(fallback.alt),
+            width: width || escapeAttr(fallback.width),
+            height: height || escapeAttr(fallback.height),
+          },
+          options,
+        )
+      : '';
+    return `<?php
+  $img_val = ${imageValueExpr(token)};
+  if ( is_numeric( $img_val ) && $img_val > 0 ) {
+      echo ${attachment('(int) $img_val')};
+  } elseif ( ! empty( $img_val ) ) { ?>${img('<?php echo esc_url( forgewp_resolve_image_source( $img_val ) ); ?>')}<?php }${fallbackImg ? ` else { ?>${fallbackImg}<?php }` : ''} ?>`;
+  };
+
+  const attachmentId = id || (/^\d+$/.test(src) ? src : null);
+  if (attachmentId) return `<?php echo ${attachment(attachmentId)}; ?>`;
+  if (
+    /^featured_?image$/i.test(field) ||
+    /^featured_?image$/i.test(src) ||
+    src === '__FORGEWP_THE_POST_THUMBNAIL_URL__'
+  ) {
+    return `<?php echo ${attachment('get_post_thumbnail_id( get_the_ID() )')}; ?>`;
+  }
+  if (field) return dynamic({ kind: 'field', key: field });
+
+  const token = parseImageToken(src);
+  if (token) return dynamic(token);
+  if (!src) return img("<?php echo esc_url( get_theme_file_uri( 'assets/image-placeholder.png' ) ); ?>");
+
+  const responsiveAttrs = getResponsiveImageAttributes(src, assetGraph, htmlAttrs);
+  if (/^(?:https?:)?\/\//i.test(src)) return img(src, responsiveAttrs);
+  // Local theme asset path (the WebP fallback when variants exist)
+  const localSrc = (responsiveAttrs.length > 0 && getResponsiveFallbackSrc(src, assetGraph)) || src;
+  const cleanPath = localSrc.replace(/^(\/|\.\/|@\/)+/, '').replace(/'/g, "\\'");
+  return img(`<?php echo esc_url( get_theme_file_uri( '${cleanPath}' ) ); ?>`, responsiveAttrs);
+}
+
+const escapeAttr = (value) =>
+  value === undefined || value === null
+    ? ''
+    : String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 /**
  * A PHP expression for text that may hold __FORGEWP_I18N_<text>__ markers:
  * literal parts as quoted strings, markers as __('<text>', '<textDomain>').
@@ -1122,7 +1272,7 @@ export function jsonEscapePhpInIslandProps(html) {
  */
 function i18nPhpExpr(value, textDomain) {
   const quote = (t) => `'${t.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-  const decode = (t) => t.replace(/&#x27;|&#39;/gi, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const decode = (t) => t.replace(/&#x27;|&#39;/gi, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   const parts = [];
   let last = 0;
   const re = /__FORGEWP_I18N_([^_](?:[^_]|_(?!_))*?)__/g;

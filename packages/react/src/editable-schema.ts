@@ -4,6 +4,28 @@
  * (`@forgewp/react/server`), and config helpers (`@forgewp/react/config`).
  */
 
+import type { StaticImageData } from './types.js';
+
+/** An image that Next.js imported: `{ src, width, height, … }`. */
+export function isStaticImage(value: unknown): value is StaticImageData {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as StaticImageData).src === 'string' &&
+    !('url' in (value as object))
+  );
+}
+
+/**
+ * The value of a field during an export. A field whose default is an imported image keeps the
+ * image's shape, so `photo.src` and `<Image src={photo} />` work in the export too.
+ */
+export function withImageMarker(marker: (value: unknown) => string, value: unknown): any {
+  if (!isStaticImage(value)) return marker(value);
+  const { src, width, height } = value;
+  return { ...value, src: marker(JSON.stringify({ src, width, height })), blurDataURL: undefined };
+}
+
 export interface FieldBase<T> {
   type:
     | 'text'
@@ -41,7 +63,8 @@ export interface ImageFieldVal {
   caption?: string;
 }
 
-export interface ImageField extends FieldBase<ImageFieldVal | string> {
+/** `default` is a path, a photo object, or an imported image. */
+export interface ImageField extends FieldBase<ImageFieldVal | StaticImageData | string> {
   type: 'image';
 }
 

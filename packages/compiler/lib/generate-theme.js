@@ -26,7 +26,7 @@ import {
 // Import newly refactored modular helpers
 import { processMarkup as processThemeMarkup } from './markup-processor.js';
 import { createIconRenderer } from './theme-icons.js';
-import { createImportedAssetReplacer } from './assets/imported-assets.js';
+import { createImportedAssetReplacer, resolveHeadAssets, resolveImportedAssetDefaults } from './assets/imported-assets.js';
 import { applyDeclaredDefaults } from './wordpress-conditions.js';
 import {
   buildStyleCss,
@@ -432,6 +432,8 @@ export async function generateTheme({
     outDir,
     assetFiles: packaged.assetFiles,
   });
+  const replaceHeadAssets = (html) => resolveHeadAssets(replaceAssetPlaceholders(html), outDir);
+  resolveImportedAssetDefaults(schemas, replaceAssetPlaceholders.packagedPath);
 
   let hydrationManifestJson = '{}';
   let hydrationData = null;
@@ -1023,28 +1025,28 @@ export async function generateTheme({
   if (effectiveHeadHtml) {
     writeFileSync(
       path.join(staticDir, 'head.html'),
-      replaceAssetPlaceholders(effectiveHeadHtml),
+      replaceHeadAssets(effectiveHeadHtml),
       'utf8',
     );
   }
   if (frontPageHeadHtml) {
     writeFileSync(
       path.join(staticDir, 'front-page-head.html'),
-      replaceAssetPlaceholders(frontPageHeadHtml),
+      replaceHeadAssets(frontPageHeadHtml),
       'utf8',
     );
   }
   if (singleHeadHtml) {
     writeFileSync(
       path.join(staticDir, 'single-head.html'),
-      replaceAssetPlaceholders(singleHeadHtml),
+      replaceHeadAssets(singleHeadHtml),
       'utf8',
     );
   }
   if (archiveHeadHtml) {
     writeFileSync(
       path.join(staticDir, 'archive-head.html'),
-      replaceAssetPlaceholders(archiveHeadHtml),
+      replaceHeadAssets(archiveHeadHtml),
       'utf8',
     );
   }
@@ -1101,6 +1103,7 @@ export async function generateTheme({
     strict: !!strict,
     cssFile: assets?.cssFile,
     textDomain: config.textDomain,
+    packagedPath: replaceAssetPlaceholders.packagedPath,
   });
 
   const iconRegistryJson = JSON.stringify(buildEditorIconRegistry());
@@ -1115,7 +1118,7 @@ const ServerSideRender = wp.serverSideRender?.default || wp.serverSideRender;
 function forgeWpResolveEditorImage(source) {
   if (source && typeof source === 'object') source = source.url || source.src || '';
   if (typeof source !== 'string' || !source || source.startsWith('//') || /^(?:[a-z]+:|data:|blob:)/i.test(source)) return source;
-  if (source.charAt(0) === '/') {
+  if (source.charAt(0) === '/' && source.indexOf('/wp-content/') !== 0) {
     const themeUri = window.forgeWpEditorConfig && window.forgeWpEditorConfig.themeUri;
     return themeUri ? themeUri.replace(/\\/$/, '') + source : source;
   }
@@ -2387,7 +2390,7 @@ get_footer();
       if (typeof tpl.headHtml === 'string' && tpl.headHtml.trim()) {
         writeFileSync(
           path.join(staticDir, `${name}-head.html`),
-          replaceAssetPlaceholders(tpl.headHtml),
+          replaceHeadAssets(tpl.headHtml),
           'utf8',
         );
       }
@@ -2736,7 +2739,7 @@ if ( ! ( ${capChecks} ) ) {
         if (rawHeadHtml) {
           writeFileSync(
             path.join(staticDir, headFile),
-            replaceAssetPlaceholders(rawHeadHtml),
+            replaceHeadAssets(rawHeadHtml),
             'utf8',
           );
         }

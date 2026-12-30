@@ -133,7 +133,11 @@ if (!function_exists('forgewp_editables_resource')) {
             // Theme asset paths (e.g. /assets/hero.jpg) are resolved by the active ForgeWP
             // theme through this filter; with the Companion Plugin alone they stay as given.
             $url = (string) apply_filters('forgewp_editables_image_source', $value);
-            return $url !== '' ? array('id' => 0, 'url' => (string) $url, 'alt' => '') : null;
+            if ($url === '') {
+                return null;
+            }
+            // The theme adds the size of a photo that is packaged in it.
+            return (array) apply_filters('forgewp_editables_image', array('id' => 0, 'url' => $url, 'alt' => ''));
         }
         return null;
     }
@@ -202,6 +206,34 @@ if (!function_exists('forgewp_editables_resource')) {
         return array();
     }
 
+    /**
+     * Rows edited one box at a time (ACF without its repeater field), over the default rows. A page
+     * whose row count was never saved, such as the homepage, has only these. Empty when nothing was edited.
+     */
+    function forgewp_editables_box_rows($post_id, $key, $field) {
+        $defaults = is_array($field['default'] ?? null) ? array_values($field['default']) : array();
+        $sub_keys = array_keys((array) ($field['fields'] ?? array()));
+        $rows = array();
+        $any_edited = false;
+        for ($i = 0; ; $i++) {
+            $row = isset($defaults[$i]) && is_array($defaults[$i]) ? $defaults[$i] : array();
+            $edited = false;
+            foreach ($sub_keys as $sub_key) {
+                $value = get_post_meta($post_id, $key . '_' . $i . '_' . $sub_key, true);
+                if (!forgewp_editables_empty($value)) {
+                    $row[$sub_key] = $value;
+                    $edited = true;
+                }
+            }
+            if (!$edited && !isset($defaults[$i])) {
+                break;
+            }
+            $any_edited = $any_edited || $edited;
+            $rows[] = $row;
+        }
+        return $any_edited ? $rows : array();
+    }
+
     function forgewp_editables_field_raw($post_id, $key, $field) {
         if (($field['type'] ?? '') !== 'repeater') {
             return forgewp_editables_raw($post_id, $key);
@@ -233,7 +265,8 @@ if (!function_exists('forgewp_editables_resource')) {
         if (is_string($fallback) && $fallback !== '') {
             return $fallback;
         }
-        return $count;
+        $rows = forgewp_editables_box_rows($post_id, $key, $field);
+        return empty($rows) ? $count : $rows;
     }
 
     function forgewp_editables_resource($post, $schema = null, $keys = null, $lang = '') {

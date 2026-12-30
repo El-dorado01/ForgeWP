@@ -67,7 +67,7 @@ return createElement("div", { className: (("relative overflow-hidden bg-slate-50
         className: "",
         disableLineBreaks: true,
         allowedFormats: []
-      })) : (secondaryButtonLabel)))), createElement("div", { className: "lg:col-span-2 relative hidden lg:flex items-center justify-center h-[340px] select-none" }, createElement("div", { className: "absolute top-4 right-10 w-64 h-72 rounded-2xl overflow-hidden shadow-lg rotate-6 hover:rotate-2 transition-transform duration-500 ease-out" }, createElement("img", { src: img1, alt: "Resort Pool", className: "w-full h-full object-cover select-none pointer-events-none" })), createElement("div", { className: "absolute bottom-4 left-6 w-60 h-64 rounded-2xl overflow-hidden shadow-2xl -rotate-6 hover:rotate-0 transition-transform duration-500 ease-out z-10" }, createElement("img", { src: img2, alt: "Luxury Suite", className: "w-full h-full object-cover select-none pointer-events-none" }))))));
+      })) : (secondaryButtonLabel)))), createElement("div", { className: "lg:col-span-2 relative hidden lg:flex items-center justify-center h-[340px] select-none" }, createElement("div", { className: "absolute top-4 right-10 w-64 h-72 rounded-2xl overflow-hidden shadow-lg rotate-6 hover:rotate-2 transition-transform duration-500 ease-out" }, createElement("img", { src: forgeWpResolveEditorImage(img1), alt: "Resort Pool", className: "w-full h-full object-cover select-none pointer-events-none" })), createElement("div", { className: "absolute bottom-4 left-6 w-60 h-64 rounded-2xl overflow-hidden shadow-2xl -rotate-6 hover:rotate-0 transition-transform duration-500 ease-out z-10" }, createElement("img", { src: forgeWpResolveEditorImage(img2), alt: "Luxury Suite", className: "w-full h-full object-cover select-none pointer-events-none" }))))));
 })()"
 `;
 
@@ -354,7 +354,7 @@ return createElement("div", { className: (("relative overflow-hidden bg-slate-50
         className: "text-slate-500 text-sm sm:text-base leading-relaxed",
         disableLineBreaks: true,
         allowedFormats: []
-      })) : (createElement("p", { className: "text-slate-500 text-sm sm:text-base leading-relaxed" }, attributes.subtitle))), createElement("div", { className: "lg:col-span-2 relative hidden lg:flex items-center justify-center h-[200px] select-none" }, createElement("div", { className: "relative w-72 h-44 rounded-2xl overflow-hidden shadow-xl rotate-2 hover:rotate-0 transition-transform duration-500 ease-out" }, createElement("img", { src: attributes.cardImage, alt: __('Wien Redaktion'), className: "w-full h-full object-cover select-none pointer-events-none" }), createElement("div", { className: "absolute inset-0 bg-linear-to-t from-slate-950/40 via-transparent to-transparent pointer-events-none" }), createElement("div", { className: "absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-lg text-[10px] font-bold text-slate-800 shadow-xs flex items-center gap-1" }, createElement("svg", {"xmlns":"http://www.w3.org/2000/svg","width":"24","height":"24","viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round","className":"w-3 h-3 text-primary"}, createElement("path", {"d":"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"}), createElement("circle", {"cx":"12","cy":"10","r":"3"})), setAttributes ? (createElement(wp.blockEditor.RichText, {
+      })) : (createElement("p", { className: "text-slate-500 text-sm sm:text-base leading-relaxed" }, attributes.subtitle))), createElement("div", { className: "lg:col-span-2 relative hidden lg:flex items-center justify-center h-[200px] select-none" }, createElement("div", { className: "relative w-72 h-44 rounded-2xl overflow-hidden shadow-xl rotate-2 hover:rotate-0 transition-transform duration-500 ease-out" }, createElement("img", { src: forgeWpResolveEditorImage(attributes.cardImage), alt: __('Wien Redaktion'), className: "w-full h-full object-cover select-none pointer-events-none" }), createElement("div", { className: "absolute inset-0 bg-linear-to-t from-slate-950/40 via-transparent to-transparent pointer-events-none" }), createElement("div", { className: "absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-lg text-[10px] font-bold text-slate-800 shadow-xs flex items-center gap-1" }, createElement("svg", {"xmlns":"http://www.w3.org/2000/svg","width":"24","height":"24","viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round","className":"w-3 h-3 text-primary"}, createElement("path", {"d":"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"}), createElement("circle", {"cx":"12","cy":"10","r":"3"})), setAttributes ? (createElement(wp.blockEditor.RichText, {
         tagName: "span",
         value: (function(){ var __v = (attributes.cardBadge); if (__v == null) return ''; return (typeof __v === 'string' ? __v : String(__v)); })(),
         onChange: (val) => setAttributes({ cardBadge: val }),
@@ -873,10 +873,10 @@ $hotelsHref = forgewp_resolve_page_link('hotels-page', '/hotels');
 
           <div class="lg:col-span-2 relative hidden lg:flex items-center justify-center h-[340px] select-none">
             <div class="absolute top-4 right-10 w-64 h-72 rounded-2xl overflow-hidden shadow-lg rotate-6 hover:rotate-2 transition-transform duration-500 ease-out">
-              <img class="w-full h-full object-cover select-none pointer-events-none" src="<?php echo esc_url( $img1 ?? '' ); ?>" alt="Resort Pool" />
+              <img class="w-full h-full object-cover select-none pointer-events-none" src="<?php echo esc_url( forgewp_resolve_image_source( ($img1 ?? null) ) ); ?>" alt="Resort Pool" />
             </div>
             <div class="absolute bottom-4 left-6 w-60 h-64 rounded-2xl overflow-hidden shadow-2xl -rotate-6 hover:rotate-0 transition-transform duration-500 ease-out z-10">
-              <img class="w-full h-full object-cover select-none pointer-events-none" src="<?php echo esc_url( $img2 ?? '' ); ?>" alt="Luxury Suite" />
+              <img class="w-full h-full object-cover select-none pointer-events-none" src="<?php echo esc_url( forgewp_resolve_image_source( ($img2 ?? null) ) ); ?>" alt="Luxury Suite" />
             </div>
           </div>
         </div>
@@ -903,8 +903,7 @@ $rows = $attributes['values'] ?? array();
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full min-w-0 <?php echo esc_attr( forgewp_padding_classes($attributes ?? array()) ); ?>">
       <?php foreach (($attributes['rows'] ?? $rows ?? array()) as $row): ?>
 <div class="bg-white rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
-          <div class="<?php echo esc_attr( 'w-10 h-10 rounded-xl flex items-center justify-center mb-3 ' .
-              (trim(preg_replace('/\\bborder[^\\s]*/', '', $row['color'])) ?:
+          <div class="<?php echo esc_attr( 'w-10 h-10 rounded-xl flex items-center justify-center mb-3 ' . (trim(preg_replace('/\\bborder[^\\s]*/', '', $row['color'])) ?:
                 'text-primary bg-primary/10') ); ?>">
             <?php forgewp_render_theme_icon( ($row['icon'] ?: 'award'), "w-5 h-5", "lucide" ); ?>
           </div>
@@ -1412,7 +1411,7 @@ $cardBadge = ($attributes['cardBadge'] ?? null) ?? ($cardBadgeMeta ?? null);
 
           <div class="lg:col-span-2 relative hidden lg:flex items-center justify-center h-[200px] select-none">
             <div class="relative w-72 h-44 rounded-2xl overflow-hidden shadow-xl rotate-2 hover:rotate-0 transition-transform duration-500 ease-out">
-              <img class="w-full h-full object-cover select-none pointer-events-none" src="<?php echo esc_url( $cardImage ?? '' ); ?>" alt="<?php echo esc_attr( __('Wien Redaktion', 'hotelchecker24') ); ?>" />
+              <img class="w-full h-full object-cover select-none pointer-events-none" src="<?php echo esc_url( forgewp_resolve_image_source( ($cardImage ?? null) ) ); ?>" alt="<?php echo esc_attr( __('Wien Redaktion', 'hotelchecker24') ); ?>" />
               <div class="absolute inset-0 bg-linear-to-t from-slate-950/40 via-transparent to-transparent pointer-events-none"></div>
               <div class="absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-lg text-[10px] font-bold text-slate-800 shadow-xs flex items-center gap-1">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-map-pin w-3 h-3 text-primary"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"></path><circle cx="12" cy="10" r="3"></circle></svg>

@@ -40,6 +40,13 @@ describe('forgewpVirtualPlugin (Zero-Clutter Virtual Runtime)', () => {
     expect(plugin.resolveId('other-package')).toBe(null);
   });
 
+  it("adds the classes of the generated PHP pages to the project's Tailwind CSS", () => {
+    const css = path.join(tmpDir, 'app.css');
+    fs.writeFileSync(css, "@import 'tailwindcss';\n");
+    const code = forgewpVirtualPlugin({ projectRoot: tmpDir }).load(css);
+    expect(code).toMatch(/@import 'tailwindcss';[\s\S]*@source "[^"]*php-builders\.js"/);
+  });
+
   it('generates virtual runtime code referencing local cms/*.ts files', () => {
     fs.writeFileSync(
       path.join(tmpDir, 'cms', 'mock-data.ts'),

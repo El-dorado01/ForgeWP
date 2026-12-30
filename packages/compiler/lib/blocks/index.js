@@ -18,6 +18,8 @@ import {
   flushEditableIssues,
 } from './scanner.js';
 import {
+  componentNameInFile,
+  findComponentImport,
   findHtmlTagEnd,
   resolveIconToSvgHtml,
   warmupIconCache,
@@ -42,6 +44,7 @@ import {
   extractCurlyExpression,
   inlineJsxRenderHelperCalls,
   generatePhpMarkupFromJsx,
+  PHP_HOOK_CALLS,
 } from './php-transpiler.js';
 import {
   stripTypeScriptSyntax,
@@ -53,12 +56,13 @@ import {
   stripTopLevelHelperDecl,
 } from './source-sanitize.js';
 import { buildEditorScopeInjections } from './editor-scope.js';
+import { createNestedLocals } from './nested-scope.js';
 import { markLegacyFallback, traverse, tryParseSource } from './ast-parser.js';
 import {
   isComponentInteractive,
   isComponentEditorUnsafe,
-  readComponentSource,
 } from '../hydration/is-interactive.js';
+import { readBlockSource, withImportedImages } from './imported-images.js';
 import { splitInteractiveIslands } from '../hydration/island-split.js';
 
 export { scanAndGenerateBlocks, warmupIconCache, flushEditableIssues };
@@ -413,10 +417,17 @@ export function resolveBlockTextDomain(themeRoot, configured) {
  *
  * @param {string} themeRoot
  * @param {string} outDir
- * @param {{ strict?: boolean }} [options] strict: fail export on from/pick issues
+ * @param {{ strict?: boolean, packagedPath?: (srcPath: string) => string }} [options]
+ *   strict: fail export on from/pick issues; packagedPath: where an imported file was packaged
  * @returns {string[]} Compiled block slugs
  */
 export function compileBlocks(themeRoot, outDir, options = {}) {
+  return withImportedImages(themeRoot, options.packagedPath, () =>
+    compileThemeBlocks(themeRoot, outDir, options),
+  );
+}
+
+function compileThemeBlocks(themeRoot, outDir, options) {
   // Auto-split components that mix static/attribute-driven content with
   // genuine interactivity into a static shell + extracted islands, BEFORE
   // anything below reads component source — readComponentSource (used by
@@ -487,7 +498,7 @@ export function compileBlocks(themeRoot, outDir, options = {}) {
       if (blockFile && !processedSlugs.has(blockSlug)) {
         processedSlugs.add(blockSlug);
         try {
-          const code = readComponentSource(blockFile);
+          const code = readBlockSource(blockFile);
 
           const importMap = {};
           const importRx =
@@ -607,7 +618,7 @@ export function compileBlocks(themeRoot, outDir, options = {}) {
             for (const ext of extensions) {
               const p = path.resolve(path.dirname(blockFile), importPath + ext);
               if (existsSync(p)) {
-                const compCode = readComponentSource(p);
+                const compCode = readBlockSource(p);
                 resolvedComponentSource = compCode;
                 resolvedComponentSourcePath = p;
                 if (!editableSchema) {
@@ -841,14 +852,11 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
               .trim()
               .match(/^<([A-Z][a-zA-Z0-9_-]*)\s*([^>]*?)\/?>$/);
             if (componentTagMatch) {
-              const compName = componentTagMatch[1];
+              let compName = componentTagMatch[1];
               resolvedComponentName = compName;
-              const importRegex = new RegExp(
-                `import\\s+(?:\\{\\s*${compName}\\s*\\}|${compName})\\s+from\\s+["']([^"']+)["']`,
-              );
-              const match = code.match(importRegex);
-              if (match) {
-                let importPath = match[1];
+              const componentImport = findComponentImport(code, compName);
+              if (componentImport) {
+                const { importPath } = componentImport;
                 let resolvedPath = '';
                 if (importPath.startsWith('@/')) {
                   resolvedPath = path.resolve(
@@ -883,7 +891,9 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
 
                 if (finalPath && existsSync(finalPath)) {
                   try {
-                    const compContent = readComponentSource(finalPath);
+                    const compContent = readBlockSource(finalPath);
+                    compName = componentNameInFile(compContent, componentImport.imported, compName);
+                    resolvedComponentName = compName;
                     const funcIndex = compContent.indexOf(
                       `function ${compName}`,
                     );
@@ -998,6 +1008,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
           // them to a direct <WpIcon> tag first so the dedicated WpIcon pass
           // further down actually picks them up.
           jsx = inlineIconWrapperTags(jsx, jsxSourceCode);
+          const nestedLocals = createNestedLocals(Object.keys(settings.attributes || {}));
           jsx = expandNestedComponentTags(
             jsx,
             jsxSourceCode,
@@ -1005,6 +1016,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
             themeRoot,
             0,
             'php',
+            nestedLocals,
           );
 
           // A block whose visitor component uses state, event handlers, or live-data
@@ -1030,6 +1042,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
             // event handlers, and live data are not safe to execute in this
             // compiler-generated editor component.
           } else {
+            const editorLocals = createNestedLocals();
             let editJsx = forceEditorPreview ? explicitEditorPreview : '';
             usesExplicitEditorPreview = forceEditorPreview;
             // paddingY/paddingX are excluded here — they're on every block by
@@ -1055,11 +1068,13 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
                   themeRoot,
                   0,
                   'editor',
+                  editorLocals,
                 );
                 if (
                   !usesExplicitEditorPreview &&
                   hasExplicitEditorPreview &&
-                  editJsx.includes('forgewp-editor-island-placeholder')
+                  (editorLocals.unboundInEditor ||
+                    editJsx.includes('forgewp-editor-island-placeholder'))
                 ) {
                   editJsx = expandNestedComponentTags(
                     explicitEditorPreview,
@@ -1199,10 +1214,14 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
                       ...settings._detectedPaddingTokens.x,
                     ]
                   : [];
-                settings.customEditJsx = injectPaddingClassesIntoEditJsx(
-                  customEditJsx,
-                  paddingTokensToStrip,
-                );
+                // The preview can't run a nested component's own variables. Without it, WordPress
+                // shows the block's PHP output.
+                if (usesExplicitEditorPreview || !editorLocals.unboundInEditor) {
+                  settings.customEditJsx = injectPaddingClassesIntoEditJsx(
+                    customEditJsx,
+                    paddingTokensToStrip,
+                  );
+                }
               } catch (e) {
                 console.warn(
                   `[Gutenberg Block Compiler] Failed to parse custom edit JSX for ${blockSlug}:`,
@@ -1279,458 +1298,472 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
                   bodyHeader = transpileJsxInPreamble(bodyHeader, settings);
                 }
                 jsVarDefinitions = bodyHeader;
+              }
+            }
+          }
 
-                // Optional `(?:\s*:\s*[^=]+?)?` after the name consumes (and discards) a
-                // TypeScript type annotation — e.g. `const members: TeamMember[] = …` —
-                // which the name charset itself can't include (no `:`). Without it the
-                // whole declaration silently failed to match at all, so a repeater local
-                // like `const members: TeamMember[] = Array.isArray(teamProp) ? …` never
-                // even reached the value-translation logic below.
-                const varRegex =
-                  /(?:const|let|var)\s+([a-zA-Z0-9_$,\s\[\]{}]+)(?:\s*:\s*[^=]+?)?\s*=\s*((?:[^;`"']|`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*?);/g;
-                let vMatch;
-                const reserved = [
-                  'setAttributes',
-                  'attributes',
-                  'clientId',
-                  'isSelected',
-                  'name',
-                  'context',
-                  'className',
-                  'attrs',
-                ];
-                const phpStringLiteral = (s) =>
-                  `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+          // The component's variables become PHP variables, followed by those of the components
+          // nested in it.
+          const variableSource = [
+            jsVarDefinitions,
+            rewriteAttrRefsSafely(
+              stripTypeScriptSyntax(nestedLocals.declarations.join('\n')),
+              Object.keys(settings.attributes || {}),
+            ),
+          ].join('\n');
+          if (variableSource.trim()) {
+            const attrKeys = Object.keys(settings.attributes || {});
 
-                while ((vMatch = varRegex.exec(bodyHeader)) !== null) {
-                  const rawNames = vMatch[1];
-                  const varValue = vMatch[2].trim();
-                  const names =
-                    rawNames.match(/[a-zA-Z_$][a-zA-Z0-9_$]*/g) || [];
-                  if (names.length === 0) continue;
+          // Optional `(?:\s*:\s*[^=]+?)?` after the name consumes (and discards) a
+          // TypeScript type annotation — e.g. `const members: TeamMember[] = …` —
+          // which the name charset itself can't include (no `:`). Without it the
+          // whole declaration silently failed to match at all, so a repeater local
+          // like `const members: TeamMember[] = Array.isArray(teamProp) ? …` never
+          // even reached the value-translation logic below.
+          const varRegex =
+            /(?:const|let|var)\s+([a-zA-Z0-9_$,\s\[\]{}]+)(?:\s*:\s*[^=]+?)?\s*=\s*((?:[^;`"']|`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*?);/g;
+          let vMatch;
+          const reserved = [
+            'setAttributes',
+            'attributes',
+            'clientId',
+            'isSelected',
+            'name',
+            'context',
+            'className',
+            'attrs',
+          ];
+          const phpStringLiteral = (s) =>
+            `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
-                  // useWpPageLink(slug, fallback) resolves to a real page URL server-side
-                  // via a dedicated PHP helper. Handled before the generic /useWp/ clientOnly
-                  // check below, which would otherwise silently drop it — leaving any
-                  // `href={pageLinkVar}` pointing at $attributes['pageLinkVar'] (undefined).
-                  const pageLinkMatch = varValue.match(
-                    /^useWpPageLink\(\s*(['"])((?:[^'"\\]|\\.)*)\1\s*(?:,\s*(['"])((?:[^'"\\]|\\.)*)\3\s*)?,?\s*\)$/,
-                  );
-                  if (
-                    pageLinkMatch &&
-                    names.length === 1 &&
-                    !reserved.includes(names[0])
-                  ) {
-                    const slug = pageLinkMatch[2].replace(/\\(['"])/g, '$1');
-                    const fallback = (pageLinkMatch[4] || '').replace(
-                      /\\(['"])/g,
-                      '$1',
-                    );
-                    localVars.add(names[0]);
-                    phpVarDefinitions += `$${names[0]} = forgewp_resolve_page_link(${phpStringLiteral(slug)}, ${phpStringLiteral(fallback)});\n`;
-                    continue;
+          while ((vMatch = varRegex.exec(variableSource)) !== null) {
+            const rawNames = vMatch[1];
+            const varValue = vMatch[2].trim();
+            const names =
+              rawNames.match(/[a-zA-Z_$][a-zA-Z0-9_$]*/g) || [];
+            if (names.length === 0) continue;
+
+            // useWpPageLink(slug, fallback) resolves to a real page URL server-side
+            // via a dedicated PHP helper. Handled before the generic /useWp/ clientOnly
+            // check below, which would otherwise silently drop it — leaving any
+            // `href={pageLinkVar}` pointing at $attributes['pageLinkVar'] (undefined).
+            const pageLinkMatch = varValue.match(
+              /^useWpPageLink\(\s*(['"])((?:[^'"\\]|\\.)*)\1\s*(?:,\s*(['"])((?:[^'"\\]|\\.)*)\3\s*)?,?\s*\)$/,
+            );
+            if (
+              pageLinkMatch &&
+              names.length === 1 &&
+              !reserved.includes(names[0])
+            ) {
+              const slug = pageLinkMatch[2].replace(/\\(['"])/g, '$1');
+              const fallback = (pageLinkMatch[4] || '').replace(
+                /\\(['"])/g,
+                '$1',
+              );
+              localVars.add(names[0]);
+              phpVarDefinitions += `$${names[0]} = forgewp_resolve_page_link(${phpStringLiteral(slug)}, ${phpStringLiteral(fallback)});\n`;
+              continue;
+            }
+
+            // useWpOption(name, default) reads a real WordPress site option —
+            // trivially get_option() server-side. Without this dedicated case it
+            // fell through to the generic /useWp/ clientOnly check below (which
+            // exists for hooks that genuinely have no server twin, like useState),
+            // silently dropping the value and everything derived from it — e.g.
+            // ContactDetails' entire phone/email/address/hours list and social
+            // links array are each `const x = useWpOption(...)`, so the whole
+            // section rendered empty on the frontend even though these are plain,
+            // always-available WordPress options.
+            // Trailing comma (`,?` before the closing paren) covers the common
+            // Prettier-formatted multi-line call — e.g. `useWpOption(\n  'x',\n  'y',\n)`
+            // — which otherwise fails to match at all and silently drops the value.
+            const wpOptionMatch = varValue.match(
+              /^useWpOption\(\s*(['"])((?:[^'"\\]|\\.)*)\1\s*(?:,\s*(['"])((?:[^'"\\]|\\.)*)\3\s*,?\s*)?\)$/,
+            );
+            if (
+              wpOptionMatch &&
+              names.length === 1 &&
+              !reserved.includes(names[0])
+            ) {
+              const optionName = wpOptionMatch[2].replace(
+                /\\(['"])/g,
+                '$1',
+              );
+              const fallback = (wpOptionMatch[4] || '').replace(
+                /\\(['"])/g,
+                '$1',
+              );
+              localVars.add(names[0]);
+              phpVarDefinitions += `$${names[0]} = get_option(${phpStringLiteral(optionName)}, ${phpStringLiteral(fallback)});\n`;
+              continue;
+            }
+
+            // useWpMeta(key, default) reads a page/post meta field —
+            // translates to forgewp_get_meta_value() server-side.
+            // Trailing comma / multiline calls are handled via [\\s\\S]*? inside the regex.
+            const wpMetaMatch = varValue.match(
+              /^useWpMeta\(\s*(['"])((?:[^'"\\]|\\.)*)\1\s*,\s*([\s\S]*?)\s*\)$/,
+            );
+            if (
+              wpMetaMatch &&
+              names.length === 1 &&
+              !reserved.includes(names[0])
+            ) {
+              const metaKey = wpMetaMatch[2].replace(/\\(['"])/g, '$1');
+              const rawFallback = wpMetaMatch[3]
+                .trim()
+                .replace(/,$/, '')
+                .trim();
+              let phpFallback = 'null';
+
+              // Section defaults are commonly imported with a local alias (for example, heroDefaults).
+              const defaultsPropMatch = rawFallback.match(
+                /^(?:defaults|[A-Za-z_$][A-Za-z0-9_$]*Defaults)\.([A-Za-z0-9_$]+)$/,
+              );
+              if (defaultsPropMatch) {
+                const schemaKey = defaultsPropMatch[1];
+                let attrKey = schemaKey;
+                if (dualHostMeta) {
+                  for (const [aKey, mKey] of Object.entries(
+                    dualHostMeta,
+                  )) {
+                    if (mKey === schemaKey) {
+                      attrKey = aKey;
+                      break;
+                    }
                   }
+                }
+                const attrDef = settings.attributes?.[attrKey];
+                if (attrDef && typeof attrDef.default !== 'undefined') {
+                  phpFallback = phpStringLiteral(attrDef.default);
+                }
+              } else if (/^(['"])(.*?)\1$/.test(rawFallback)) {
+                const stringLiteral = rawFallback
+                  .slice(1, -1)
+                  .replace(/\\(['"])/g, '$1');
+                phpFallback = phpStringLiteral(stringLiteral);
+              } else {
+                phpFallback = translateJsExpressionToPhp(
+                  rawFallback,
+                  attrKeys,
+                  localVars,
+                );
+              }
 
-                  // useWpOption(name, default) reads a real WordPress site option —
-                  // trivially get_option() server-side. Without this dedicated case it
-                  // fell through to the generic /useWp/ clientOnly check below (which
-                  // exists for hooks that genuinely have no server twin, like useState),
-                  // silently dropping the value and everything derived from it — e.g.
-                  // ContactDetails' entire phone/email/address/hours list and social
-                  // links array are each `const x = useWpOption(...)`, so the whole
-                  // section rendered empty on the frontend even though these are plain,
-                  // always-available WordPress options.
-                  // Trailing comma (`,?` before the closing paren) covers the common
-                  // Prettier-formatted multi-line call — e.g. `useWpOption(\n  'x',\n  'y',\n)`
-                  // — which otherwise fails to match at all and silently drops the value.
-                  const wpOptionMatch = varValue.match(
-                    /^useWpOption\(\s*(['"])((?:[^'"\\]|\\.)*)\1\s*(?:,\s*(['"])((?:[^'"\\]|\\.)*)\3\s*,?\s*)?\)$/,
-                  );
-                  if (
-                    wpOptionMatch &&
-                    names.length === 1 &&
-                    !reserved.includes(names[0])
-                  ) {
-                    const optionName = wpOptionMatch[2].replace(
-                      /\\(['"])/g,
-                      '$1',
-                    );
-                    const fallback = (wpOptionMatch[4] || '').replace(
-                      /\\(['"])/g,
-                      '$1',
-                    );
-                    localVars.add(names[0]);
-                    phpVarDefinitions += `$${names[0]} = get_option(${phpStringLiteral(optionName)}, ${phpStringLiteral(fallback)});\n`;
-                    continue;
+              let isRichText = false;
+              let attrKey = metaKey;
+              if (dualHostMeta) {
+                for (const [aKey, mKey] of Object.entries(dualHostMeta)) {
+                  if (mKey === metaKey) {
+                    attrKey = aKey;
+                    break;
                   }
+                }
+              }
+              const attrDefForRichText = settings.attributes?.[attrKey];
+              if (
+                attrDefForRichText &&
+                (attrDefForRichText.control === 'richText' ||
+                  attrDefForRichText.control === 'wysiwyg')
+              ) {
+                isRichText = true;
+              }
 
-                  // useWpMeta(key, default) reads a page/post meta field —
-                  // translates to forgewp_get_meta_value() server-side.
-                  // Trailing comma / multiline calls are handled via [\\s\\S]*? inside the regex.
-                  const wpMetaMatch = varValue.match(
-                    /^useWpMeta\(\s*(['"])((?:[^'"\\]|\\.)*)\1\s*,\s*([\s\S]*?)\s*\)$/,
-                  );
+              localVars.add(names[0]);
+              phpVarDefinitions += `$${names[0]} = forgewp_get_meta_value(${phpStringLiteral(metaKey)}, ${phpFallback}, ${isRichText ? 'true' : 'false'}, null);\n`;
+              continue;
+            }
+
+            // resolveBlockPaddingY(setAttributes, XProp, bakedDefault) — per
+            // src/lib/section-padding.ts, "page host: always the baked default;
+            // block host: attribute prop". render.php only ever renders a real,
+            // active block (there is no "page host" render path here), so it
+            // should always take the block-host branch: read the attribute,
+            // fall back to the baked default. Previously this whole call fell
+            // through to the generic unknownCall clientOnly check below, which
+            // dropped it entirely — leaving padding permanently blank on the
+            // frontend regardless of what the user picked in the sidebar.
+            const paddingMatch = varValue.match(
+              /^resolveBlockPaddingY\(\s*setAttributes\s*,\s*([A-Za-z_$][\w$]*)\s*,\s*([A-Za-z_$][\w$]*|'[^']*'|"[^"]*")\s*,?\s*\)$/,
+            );
+            if (
+              paddingMatch &&
+              names.length === 1 &&
+              !reserved.includes(names[0])
+            ) {
+              const propArg = paddingMatch[1];
+              const attrKey = propArg.endsWith('Prop')
+                ? propArg.slice(0, -4)
+                : propArg;
+              let bakedDefault = paddingMatch[2];
+              const bakedLiteralMatch =
+                bakedDefault.match(/^['"]([^'"]*)['"]$/);
+              if (bakedLiteralMatch) {
+                bakedDefault = bakedLiteralMatch[1];
+              } else {
+                const constMatch = jsxSourceCode.match(
+                  new RegExp(
+                    `const\\s+${bakedDefault}\\s*=\\s*(['"])([^'"]*)\\1`,
+                  ),
+                );
+                bakedDefault = constMatch ? constMatch[2] : 'md';
+              }
+              localVars.add(names[0]);
+              phpVarDefinitions += `$${names[0]} = $attributes[${phpStringLiteral(attrKey)}] ?? ${phpStringLiteral(bakedDefault)};\n`;
+              // sectionPaddingY(paddingY) — sibling helper, same file — gets a
+              // real PHP twin too, via the same call-site rename used for
+              // same-file hoisted helpers below.
+              phpFreeFunctions.add('forgewp_section_padding_y');
+              helperNameToPhp.set(
+                'sectionPaddingY',
+                'forgewp_section_padding_y',
+              );
+              continue;
+            }
+
+            // sectionPaddingY(paddingY) assigned to its own local var, e.g.
+            // `const pad = sectionPaddingY(paddingY);` then `${pad}` later —
+            // a second shape of the same helper pair (the other shape, inline
+            // inside a class template literal, is handled by the
+            // helperNameToPhp call-site rename below). Only reachable once the
+            // paddingY-producing resolveBlockPaddingY() declaration above has
+            // already run and registered the rename.
+            const sectionPaddingCallMatch = varValue.match(
+              /^sectionPaddingY\(\s*([A-Za-z_$][\w$]*)\s*\)$/,
+            );
+            if (
+              sectionPaddingCallMatch &&
+              names.length === 1 &&
+              !reserved.includes(names[0])
+            ) {
+              const argName = sectionPaddingCallMatch[1];
+              const argRef = localVars.has(argName)
+                ? `$${argName}`
+                : `($attributes[${phpStringLiteral(argName)}] ?? null)`;
+              localVars.add(names[0]);
+              phpVarDefinitions += `$${names[0]} = forgewp_section_padding_y(${argRef});\n`;
+              continue;
+            }
+
+            // Dual-shape image/media fallback chain — the idiom used wherever
+            // an "image" control attribute might be an object ({url, alt, id},
+            // the shape the media picker actually saves) OR a plain string (a
+            // baked default authored directly in block.json, e.g.
+            // ContactHero/AboutHero's cardImage/image1/image2):
+            //   const cardImage = (cardImageProp && (cardImageProp as any).url)
+            //     || cardImageProp || cardImageMeta || '';
+            // In JS, `(x as any).url` on a plain string just evaluates to
+            // `undefined` — harmless. The naive PHP transpilation of `.url`
+            // is unconditional array-index syntax (`$x['url']`), and PHP 8
+            // throws a fatal TypeError indexing a string with a non-numeric
+            // key ("Cannot access offset of type string on string") — turning
+            // an untouched compile-time default into a site-breaking crash
+            // the moment this block is actually inserted (WordPress applies
+            // block.json's own default into $attributes even when nothing
+            // was customized). Recognizing the idiom and guarding it with
+            // is_array() preserves the same string-or-object either way.
+            // Note: by the time this loop sees varValue, TypeScript `as`
+            // casts have already been stripped upstream (stripAsCasts),
+            // so `(cardImageProp as any).url` has already become plain
+            // `(cardImageProp).url` here — the `as any` never survives
+            // to this point, so the regex must not require it.
+            const imageDualShapeMatch = varValue.match(
+              /^\(\s*([A-Za-z_$][\w$]*)\s*&&\s*\(\s*\1\s*\)\.url\s*\)\s*\|\|\s*\1\s*\|\|\s*([A-Za-z_$][\w$]*)\s*\|\|\s*'([^']*)'$/,
+            );
+            if (
+              imageDualShapeMatch &&
+              names.length === 1 &&
+              !reserved.includes(names[0])
+            ) {
+              const propArg = imageDualShapeMatch[1];
+              const metaArg = imageDualShapeMatch[2];
+              const fallbackLiteral = imageDualShapeMatch[3];
+              const attrKey = propArg.endsWith('Prop')
+                ? propArg.slice(0, -4)
+                : propArg;
+              if (attrKeys.includes(attrKey)) {
+                const attrRef = `($attributes[${phpStringLiteral(attrKey)}] ?? null)`;
+                const metaRef = localVars.has(metaArg)
+                  ? `$${metaArg}`
+                  : `($attributes[${phpStringLiteral(metaArg)}] ?? null)`;
+                localVars.add(names[0]);
+                phpVarDefinitions += `$${names[0]} = (is_array(${attrRef}) ? (${attrRef}['url'] ?? '') : (${attrRef} ?? '')) ?: (${metaRef} ?: ${phpStringLiteral(fallbackLiteral)});\n`;
+                continue;
+              }
+            }
+
+            // Array/repeater dual-host fallback chain — the idiom every
+            // repeater-backed section uses (AboutTeam's `members`, AboutValues'
+            // `rows`, AboutStats' `rows`, …):
+            //   const members = Array.isArray(teamProp) ? teamProp
+            //     : Array.isArray(teamMeta) ? teamMeta : (defaults.team_members as X[]);
+            // The local var name (members) deliberately differs from the real
+            // attribute key (team) for readability, but `.map()`'s loop-transpile
+            // step (transpileLoops) just uses whatever identifier is literally
+            // mapped-over as BOTH the attribute-key guess AND the local-var name
+            // (`$attributes['members'] ?? $members ?? array()`) — it has no way
+            // to know the JS variable's real data-flow origin. Since this whole
+            // expression can't be `new Function()`-evaluated (teamProp/teamMeta/
+            // defaults aren't defined in isolation) it fell through to the
+            // generic bare-identifier fallback, producing `($teamProp ?? null)`
+            // — always null — so the repeater silently rendered empty on the
+            // frontend even though the block attribute had real rows. Recognizing
+            // the idiom directly and resolving `teamProp` back to its attribute
+            // key (strip the "Prop" suffix convention every dual-host component
+            // uses) makes transpileLoops's own `?? $members` fallback pick up the
+            // real value with no changes needed there.
+            const arrayPropMetaMatch = varValue.match(
+              /^Array\.isArray\(\s*([A-Za-z_$][\w$]*)\s*\)\s*\?\s*\1\s*:\s*Array\.isArray\(\s*[A-Za-z_$][\w$]*\s*\)\s*\?\s*[A-Za-z_$][\w$]*\s*:\s*\(?\s*defaults\.[A-Za-z_$][\w$]*\s*(?:as\s+[^)]+)?\)?$/,
+            );
+            if (
+              arrayPropMetaMatch &&
+              names.length === 1 &&
+              !reserved.includes(names[0])
+            ) {
+              const propArg = arrayPropMetaMatch[1];
+              const attrKey = propArg.endsWith('Prop')
+                ? propArg.slice(0, -4)
+                : propArg;
+              if (attrKeys.includes(attrKey)) {
+                localVars.add(names[0]);
+                phpVarDefinitions += `$${names[0]} = $attributes[${phpStringLiteral(attrKey)}] ?? array();\n`;
+                continue;
+              }
+            }
+
+            let referencesClientOnly = false;
+            for (const clientVar of clientOnlyVars) {
+              const rx = new RegExp(`\\b${clientVar}\\b`);
+              if (rx.test(varValue)) {
+                referencesClientOnly = true;
+                break;
+              }
+            }
+
+            // Calls to imported/theme helpers (resolveBlockPaddingY, sectionPaddingY,
+            // setState setters, DOM handlers, …) are not PHP-callable. Treat as
+            // client-only so render.php never does ($fn ?? null)(...).
+            const unknownCall = varValue.match(
+              /^([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\(/,
+            );
+            const knownPhpCall =
+              unknownCall &&
+              (varValue.replace(PHP_HOOK_CALLS, '(').startsWith('(') ||
+              /^(Number|String|Boolean|parseInt|parseFloat|JSON\.parse|Math\.\w+|useWpPageLink)$/.test(
+                unknownCall[1],
+              ));
+            const isClientOnly =
+              referencesClientOnly ||
+              /useRef|useState|useEffect|useMemo|useCallback|useWp|useIsEditorPreview|isEditorPreview|React\.|typeof\s+window|document\.|window\./.test(
+                varValue.replace(PHP_HOOK_CALLS, '('),
+              ) ||
+              // A callback or JSX. A comparison such as `count > 1` works in PHP.
+              /=>|<\/?[A-Za-z>]/.test(varValue) ||
+              (unknownCall && !knownPhpCall) ||
+              // dual-host layout helpers take setAttributes — never SSR
+              /\bsetAttributes\b/.test(varValue);
+
+            if (isClientOnly) {
+              for (const name of names) {
+                clientOnlyVars.add(name);
+              }
+            } else {
+              for (const varName of names) {
+                if (!reserved.includes(varName)) {
+                  localVars.add(varName);
+
+                  let phpVal = '';
                   if (
-                    wpMetaMatch &&
-                    names.length === 1 &&
-                    !reserved.includes(names[0])
+                    varValue.startsWith('`') &&
+                    varValue.endsWith('`')
                   ) {
-                    const metaKey = wpMetaMatch[2].replace(/\\(['"])/g, '$1');
-                    const rawFallback = wpMetaMatch[3]
-                      .trim()
-                      .replace(/,$/, '')
-                      .trim();
-                    let phpFallback = 'null';
+                    const templateContent = varValue.slice(1, -1);
+                    const parts = [];
+                    let lastIdx = 0;
+                    const rx = /\$\{\s*([\s\S]*?)\s*\}/g;
+                    let m;
+                    while ((m = rx.exec(templateContent)) !== null) {
+                      const textBefore = templateContent.substring(
+                        lastIdx,
+                        m.index,
+                      );
+                      if (textBefore) {
+                        parts.push(JSON.stringify(textBefore));
+                      }
+                      const expr = translateJsExpressionToPhp(
+                        m[1],
+                        attrKeys,
+                        localVars,
+                      );
+                      parts.push(expr);
+                      lastIdx = rx.lastIndex;
+                    }
+                    const textAfter = templateContent.substring(lastIdx);
+                    if (textAfter) {
+                      parts.push(JSON.stringify(textAfter));
+                    }
+                    phpVal = parts.join(' . ');
+                  } else {
+                    let evaluatedVal;
+                    let evalSuccess = false;
+                    try {
+                      evaluatedVal = new Function(
+                        `return (${varValue});`,
+                      )();
+                      evalSuccess = true;
+                    } catch (e) {}
 
-                    // Section defaults are commonly imported with a local alias (for example, heroDefaults).
-                    const defaultsPropMatch = rawFallback.match(
-                      /^(?:defaults|[A-Za-z_$][A-Za-z0-9_$]*Defaults)\.([A-Za-z0-9_$]+)$/,
-                    );
-                    if (defaultsPropMatch) {
-                      const schemaKey = defaultsPropMatch[1];
-                      let attrKey = schemaKey;
-                      if (dualHostMeta) {
-                        for (const [aKey, mKey] of Object.entries(
-                          dualHostMeta,
-                        )) {
-                          if (mKey === schemaKey) {
-                            attrKey = aKey;
-                            break;
-                          }
+                    if (evalSuccess) {
+                      const convertJsValueToPhp = (val) => {
+                        if (val === null) return 'null';
+                        if (val === undefined) return 'null';
+                        if (typeof val === 'boolean')
+                          return val ? 'true' : 'false';
+                        if (typeof val === 'number') return String(val);
+                        if (typeof val === 'string')
+                          return JSON.stringify(val);
+                        if (Array.isArray(val)) {
+                          return (
+                            '[' +
+                            val.map(convertJsValueToPhp).join(', ') +
+                            ']'
+                          );
                         }
-                      }
-                      const attrDef = settings.attributes?.[attrKey];
-                      if (attrDef && typeof attrDef.default !== 'undefined') {
-                        phpFallback = phpStringLiteral(attrDef.default);
-                      }
-                    } else if (/^(['"])(.*?)\1$/.test(rawFallback)) {
-                      const stringLiteral = rawFallback
-                        .slice(1, -1)
-                        .replace(/\\(['"])/g, '$1');
-                      phpFallback = phpStringLiteral(stringLiteral);
+                        if (typeof val === 'object') {
+                          const parts = Object.entries(val).map(
+                            ([k, v]) => {
+                              return `${JSON.stringify(k)} => ${convertJsValueToPhp(v)}`;
+                            },
+                          );
+                          return '[' + parts.join(', ') + ']';
+                        }
+                        return 'null';
+                      };
+                      phpVal = convertJsValueToPhp(evaluatedVal);
                     } else {
-                      phpFallback = translateJsExpressionToPhp(
-                        rawFallback,
+                      phpVal = translateJsExpressionToPhp(
+                        varValue,
                         attrKeys,
                         localVars,
                       );
                     }
+                  }
 
-                    let isRichText = false;
-                    let attrKey = metaKey;
-                    if (dualHostMeta) {
-                      for (const [aKey, mKey] of Object.entries(dualHostMeta)) {
-                        if (mKey === metaKey) {
-                          attrKey = aKey;
-                          break;
-                        }
-                      }
-                    }
-                    const attrDefForRichText = settings.attributes?.[attrKey];
-                    if (
-                      attrDefForRichText &&
-                      (attrDefForRichText.control === 'richText' ||
-                        attrDefForRichText.control === 'wysiwyg')
-                    ) {
-                      isRichText = true;
-                    }
-
-                    localVars.add(names[0]);
-                    phpVarDefinitions += `$${names[0]} = forgewp_get_meta_value(${phpStringLiteral(metaKey)}, ${phpFallback}, ${isRichText ? 'true' : 'false'}, null);\n`;
+                  // Last line of defense: never emit null callables
+                  if (
+                    /\(\s*\$\w+\s*\?\?\s*null\s*\)\s*\(/.test(phpVal) ||
+                    /\bnull\s*\(/.test(phpVal)
+                  ) {
+                    clientOnlyVars.add(varName);
+                    localVars.delete(varName);
                     continue;
                   }
 
-                  // resolveBlockPaddingY(setAttributes, XProp, bakedDefault) — per
-                  // src/lib/section-padding.ts, "page host: always the baked default;
-                  // block host: attribute prop". render.php only ever renders a real,
-                  // active block (there is no "page host" render path here), so it
-                  // should always take the block-host branch: read the attribute,
-                  // fall back to the baked default. Previously this whole call fell
-                  // through to the generic unknownCall clientOnly check below, which
-                  // dropped it entirely — leaving padding permanently blank on the
-                  // frontend regardless of what the user picked in the sidebar.
-                  const paddingMatch = varValue.match(
-                    /^resolveBlockPaddingY\(\s*setAttributes\s*,\s*([A-Za-z_$][\w$]*)\s*,\s*([A-Za-z_$][\w$]*|'[^']*'|"[^"]*")\s*,?\s*\)$/,
-                  );
-                  if (
-                    paddingMatch &&
-                    names.length === 1 &&
-                    !reserved.includes(names[0])
-                  ) {
-                    const propArg = paddingMatch[1];
-                    const attrKey = propArg.endsWith('Prop')
-                      ? propArg.slice(0, -4)
-                      : propArg;
-                    let bakedDefault = paddingMatch[2];
-                    const bakedLiteralMatch =
-                      bakedDefault.match(/^['"]([^'"]*)['"]$/);
-                    if (bakedLiteralMatch) {
-                      bakedDefault = bakedLiteralMatch[1];
-                    } else {
-                      const constMatch = jsxSourceCode.match(
-                        new RegExp(
-                          `const\\s+${bakedDefault}\\s*=\\s*(['"])([^'"]*)\\1`,
-                        ),
-                      );
-                      bakedDefault = constMatch ? constMatch[2] : 'md';
-                    }
-                    localVars.add(names[0]);
-                    phpVarDefinitions += `$${names[0]} = $attributes[${phpStringLiteral(attrKey)}] ?? ${phpStringLiteral(bakedDefault)};\n`;
-                    // sectionPaddingY(paddingY) — sibling helper, same file — gets a
-                    // real PHP twin too, via the same call-site rename used for
-                    // same-file hoisted helpers below.
-                    phpFreeFunctions.add('forgewp_section_padding_y');
-                    helperNameToPhp.set(
-                      'sectionPaddingY',
-                      'forgewp_section_padding_y',
-                    );
-                    continue;
-                  }
-
-                  // sectionPaddingY(paddingY) assigned to its own local var, e.g.
-                  // `const pad = sectionPaddingY(paddingY);` then `${pad}` later —
-                  // a second shape of the same helper pair (the other shape, inline
-                  // inside a class template literal, is handled by the
-                  // helperNameToPhp call-site rename below). Only reachable once the
-                  // paddingY-producing resolveBlockPaddingY() declaration above has
-                  // already run and registered the rename.
-                  const sectionPaddingCallMatch = varValue.match(
-                    /^sectionPaddingY\(\s*([A-Za-z_$][\w$]*)\s*\)$/,
-                  );
-                  if (
-                    sectionPaddingCallMatch &&
-                    names.length === 1 &&
-                    !reserved.includes(names[0])
-                  ) {
-                    const argName = sectionPaddingCallMatch[1];
-                    const argRef = localVars.has(argName)
-                      ? `$${argName}`
-                      : `($attributes[${phpStringLiteral(argName)}] ?? null)`;
-                    localVars.add(names[0]);
-                    phpVarDefinitions += `$${names[0]} = forgewp_section_padding_y(${argRef});\n`;
-                    continue;
-                  }
-
-                  // Dual-shape image/media fallback chain — the idiom used wherever
-                  // an "image" control attribute might be an object ({url, alt, id},
-                  // the shape the media picker actually saves) OR a plain string (a
-                  // baked default authored directly in block.json, e.g.
-                  // ContactHero/AboutHero's cardImage/image1/image2):
-                  //   const cardImage = (cardImageProp && (cardImageProp as any).url)
-                  //     || cardImageProp || cardImageMeta || '';
-                  // In JS, `(x as any).url` on a plain string just evaluates to
-                  // `undefined` — harmless. The naive PHP transpilation of `.url`
-                  // is unconditional array-index syntax (`$x['url']`), and PHP 8
-                  // throws a fatal TypeError indexing a string with a non-numeric
-                  // key ("Cannot access offset of type string on string") — turning
-                  // an untouched compile-time default into a site-breaking crash
-                  // the moment this block is actually inserted (WordPress applies
-                  // block.json's own default into $attributes even when nothing
-                  // was customized). Recognizing the idiom and guarding it with
-                  // is_array() preserves the same string-or-object either way.
-                  // Note: by the time this loop sees varValue, TypeScript `as`
-                  // casts have already been stripped upstream (stripAsCasts),
-                  // so `(cardImageProp as any).url` has already become plain
-                  // `(cardImageProp).url` here — the `as any` never survives
-                  // to this point, so the regex must not require it.
-                  const imageDualShapeMatch = varValue.match(
-                    /^\(\s*([A-Za-z_$][\w$]*)\s*&&\s*\(\s*\1\s*\)\.url\s*\)\s*\|\|\s*\1\s*\|\|\s*([A-Za-z_$][\w$]*)\s*\|\|\s*'([^']*)'$/,
-                  );
-                  if (
-                    imageDualShapeMatch &&
-                    names.length === 1 &&
-                    !reserved.includes(names[0])
-                  ) {
-                    const propArg = imageDualShapeMatch[1];
-                    const metaArg = imageDualShapeMatch[2];
-                    const fallbackLiteral = imageDualShapeMatch[3];
-                    const attrKey = propArg.endsWith('Prop')
-                      ? propArg.slice(0, -4)
-                      : propArg;
-                    if (attrKeys.includes(attrKey)) {
-                      const attrRef = `($attributes[${phpStringLiteral(attrKey)}] ?? null)`;
-                      const metaRef = localVars.has(metaArg)
-                        ? `$${metaArg}`
-                        : `($attributes[${phpStringLiteral(metaArg)}] ?? null)`;
-                      localVars.add(names[0]);
-                      phpVarDefinitions += `$${names[0]} = (is_array(${attrRef}) ? (${attrRef}['url'] ?? '') : (${attrRef} ?? '')) ?: (${metaRef} ?: ${phpStringLiteral(fallbackLiteral)});\n`;
-                      continue;
-                    }
-                  }
-
-                  // Array/repeater dual-host fallback chain — the idiom every
-                  // repeater-backed section uses (AboutTeam's `members`, AboutValues'
-                  // `rows`, AboutStats' `rows`, …):
-                  //   const members = Array.isArray(teamProp) ? teamProp
-                  //     : Array.isArray(teamMeta) ? teamMeta : (defaults.team_members as X[]);
-                  // The local var name (members) deliberately differs from the real
-                  // attribute key (team) for readability, but `.map()`'s loop-transpile
-                  // step (transpileLoops) just uses whatever identifier is literally
-                  // mapped-over as BOTH the attribute-key guess AND the local-var name
-                  // (`$attributes['members'] ?? $members ?? array()`) — it has no way
-                  // to know the JS variable's real data-flow origin. Since this whole
-                  // expression can't be `new Function()`-evaluated (teamProp/teamMeta/
-                  // defaults aren't defined in isolation) it fell through to the
-                  // generic bare-identifier fallback, producing `($teamProp ?? null)`
-                  // — always null — so the repeater silently rendered empty on the
-                  // frontend even though the block attribute had real rows. Recognizing
-                  // the idiom directly and resolving `teamProp` back to its attribute
-                  // key (strip the "Prop" suffix convention every dual-host component
-                  // uses) makes transpileLoops's own `?? $members` fallback pick up the
-                  // real value with no changes needed there.
-                  const arrayPropMetaMatch = varValue.match(
-                    /^Array\.isArray\(\s*([A-Za-z_$][\w$]*)\s*\)\s*\?\s*\1\s*:\s*Array\.isArray\(\s*[A-Za-z_$][\w$]*\s*\)\s*\?\s*[A-Za-z_$][\w$]*\s*:\s*\(?\s*defaults\.[A-Za-z_$][\w$]*\s*(?:as\s+[^)]+)?\)?$/,
-                  );
-                  if (
-                    arrayPropMetaMatch &&
-                    names.length === 1 &&
-                    !reserved.includes(names[0])
-                  ) {
-                    const propArg = arrayPropMetaMatch[1];
-                    const attrKey = propArg.endsWith('Prop')
-                      ? propArg.slice(0, -4)
-                      : propArg;
-                    if (attrKeys.includes(attrKey)) {
-                      localVars.add(names[0]);
-                      phpVarDefinitions += `$${names[0]} = $attributes[${phpStringLiteral(attrKey)}] ?? array();\n`;
-                      continue;
-                    }
-                  }
-
-                  let referencesClientOnly = false;
-                  for (const clientVar of clientOnlyVars) {
-                    const rx = new RegExp(`\\b${clientVar}\\b`);
-                    if (rx.test(varValue)) {
-                      referencesClientOnly = true;
-                      break;
-                    }
-                  }
-
-                  // Calls to imported/theme helpers (resolveBlockPaddingY, sectionPaddingY,
-                  // setState setters, DOM handlers, …) are not PHP-callable. Treat as
-                  // client-only so render.php never does ($fn ?? null)(...).
-                  const unknownCall = varValue.match(
-                    /^([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\(/,
-                  );
-                  const knownPhpCall =
-                    unknownCall &&
-                    /^(Number|String|Boolean|parseInt|parseFloat|JSON\.parse|Math\.\w+|useWpPageLink|useWpMeta)$/.test(
-                      unknownCall[1],
-                    );
-                  const isClientOnly =
-                    referencesClientOnly ||
-                    /useRef|useState|useEffect|useMemo|useCallback|useWp|useIsEditorPreview|isEditorPreview|React\.|typeof\s+window|document\.|window\./.test(
-                      varValue,
-                    ) ||
-                    varValue.includes('<') ||
-                    varValue.includes('>') ||
-                    (unknownCall && !knownPhpCall) ||
-                    // dual-host layout helpers take setAttributes — never SSR
-                    /\bsetAttributes\b/.test(varValue);
-
-                  if (isClientOnly) {
-                    for (const name of names) {
-                      clientOnlyVars.add(name);
-                    }
-                  } else {
-                    for (const varName of names) {
-                      if (!reserved.includes(varName)) {
-                        localVars.add(varName);
-
-                        let phpVal = '';
-                        if (
-                          varValue.startsWith('`') &&
-                          varValue.endsWith('`')
-                        ) {
-                          const templateContent = varValue.slice(1, -1);
-                          const parts = [];
-                          let lastIdx = 0;
-                          const rx = /\$\{\s*([\s\S]*?)\s*\}/g;
-                          let m;
-                          while ((m = rx.exec(templateContent)) !== null) {
-                            const textBefore = templateContent.substring(
-                              lastIdx,
-                              m.index,
-                            );
-                            if (textBefore) {
-                              parts.push(JSON.stringify(textBefore));
-                            }
-                            const expr = translateJsExpressionToPhp(
-                              m[1],
-                              attrKeys,
-                              localVars,
-                            );
-                            parts.push(expr);
-                            lastIdx = rx.lastIndex;
-                          }
-                          const textAfter = templateContent.substring(lastIdx);
-                          if (textAfter) {
-                            parts.push(JSON.stringify(textAfter));
-                          }
-                          phpVal = parts.join(' . ');
-                        } else {
-                          let evaluatedVal;
-                          let evalSuccess = false;
-                          try {
-                            evaluatedVal = new Function(
-                              `return (${varValue});`,
-                            )();
-                            evalSuccess = true;
-                          } catch (e) {}
-
-                          if (evalSuccess) {
-                            const convertJsValueToPhp = (val) => {
-                              if (val === null) return 'null';
-                              if (val === undefined) return 'null';
-                              if (typeof val === 'boolean')
-                                return val ? 'true' : 'false';
-                              if (typeof val === 'number') return String(val);
-                              if (typeof val === 'string')
-                                return JSON.stringify(val);
-                              if (Array.isArray(val)) {
-                                return (
-                                  '[' +
-                                  val.map(convertJsValueToPhp).join(', ') +
-                                  ']'
-                                );
-                              }
-                              if (typeof val === 'object') {
-                                const parts = Object.entries(val).map(
-                                  ([k, v]) => {
-                                    return `${JSON.stringify(k)} => ${convertJsValueToPhp(v)}`;
-                                  },
-                                );
-                                return '[' + parts.join(', ') + ']';
-                              }
-                              return 'null';
-                            };
-                            phpVal = convertJsValueToPhp(evaluatedVal);
-                          } else {
-                            phpVal = translateJsExpressionToPhp(
-                              varValue,
-                              attrKeys,
-                              localVars,
-                            );
-                          }
-                        }
-
-                        // Last line of defense: never emit null callables
-                        if (
-                          /\(\s*\$\w+\s*\?\?\s*null\s*\)\s*\(/.test(phpVal) ||
-                          /\bnull\s*\(/.test(phpVal)
-                        ) {
-                          clientOnlyVars.add(varName);
-                          localVars.delete(varName);
-                          continue;
-                        }
-
-                        phpVarDefinitions += `$${varName} = ${phpVal};\n`;
-                      }
-                    }
-                  }
+                  phpVarDefinitions += `$${varName} = ${phpVal};\n`;
                 }
               }
             }
+          }
           }
 
           // Hoist same-file helpers referenced by the component (e.g. avatarUrl())
