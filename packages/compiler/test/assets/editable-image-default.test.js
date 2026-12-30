@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createImportedAssetReplacer, resolveImportedAssetDefaults } from '../../lib/assets/imported-assets.js';
+import { createImportedAssetReplacer, resolveHeadAssets, resolveImportedAssetDefaults } from '../../lib/assets/imported-assets.js';
 import { buildFunctionsPhp } from '../../lib/functions/index.js';
 import { scanForEditableSchemas } from '../../lib/hydration/editable-schemas.js';
 import { processMarkup } from '../../lib/markup-processor.js';
@@ -67,6 +67,12 @@ describe('Editable photos with a default', () => {
     const plain = compile(`<img src="${meta('photo', value)}" alt="Desk"/>`);
     expect(render(plain)).toBe(`<img src="${url}" alt="Desk"/>`);
     expect(render(plain, { value: '42' })).toBe('<img src="/uploads/42.jpg" alt="Desk"/>');
+  });
+
+  it('keeps the style and other attributes of <WpImage>', () => {
+    const php = compile(image(meta('photo', '/assets/a.jpg'), 'data-alt="Desk" style="opacity:0.5" title="Hi"'));
+    expect(render(php)).toContain('style="opacity:0.5" title="Hi"');
+    expect(php).toContain("'style' => 'opacity:0.5', 'title' => 'Hi'");
   });
 
   it('prints nothing when there is no photo and no default', () => {
@@ -133,5 +139,20 @@ export const editable = defineEditable({
     expect(seeded).not.toContain('desk-abc123');
     // ACF would save its default_value on the first "Save" too.
     expect(php).not.toContain("'default_value' => '/assets/desk-abc123.jpg'");
+  });
+});
+
+describe('Links in the head', () => {
+  it('points files of the theme at the theme, and drops photos that only WordPress knows', () => {
+    const outDir = mkdtempSync(path.join(tmpdir(), 'forgewp-head-'));
+    temps.push(outDir);
+    writeFileSync(path.join(outDir, 'icon.svg'), '<svg/>');
+    const html = resolveHeadAssets(
+      `<link rel="preload" as="image" href="${meta('photo', '/a.jpg')}"/><link rel="icon" href="/icon.svg?v=1"/><link rel="canonical" href="/about"/>`,
+      outDir,
+    );
+    expect(html).toBe(
+      `<link rel="icon" href="<?php echo esc_url( get_theme_file_uri( 'icon.svg' ) ); ?>?v=1"/><link rel="canonical" href="/about"/>`,
+    );
   });
 });

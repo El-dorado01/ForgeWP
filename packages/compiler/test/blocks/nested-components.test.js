@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { compileBlocks } from '../../lib/blocks/index.js';
 
 let tempRoot;
+let compiled;
 afterEach(() => {
   if (tempRoot) fs.rmSync(tempRoot, { recursive: true, force: true });
   tempRoot = undefined;
@@ -30,10 +31,11 @@ import { Part, Title } from '../components/parts';
 export default defineBlock({
   name: 'sample', title: 'Sample', category: 'text',
   attributes: { heading: { type: 'string', default: 'H' }, rows: { type: 'array', default: [] } },
+  edit: ({ attributes }) => ${jsx},
   save: ({ attributes }) => ${jsx},
 });`,
   );
-  compileBlocks(theme, outDir, {});
+  compiled = compileBlocks(theme, outDir, {});
   return fs.readFileSync(path.join(outDir, 'blocks/sample/render.php'), 'utf8');
 }
 
@@ -122,5 +124,41 @@ export const editable = defineEditable({ title: text({ default: "It's us" }) });
 export const defaults = extractDefaults(editable);`,
     );
     expect(php).toContain("$t__1 = forgewp_get_meta_value('title', 'It\\'s us', false, null);");
+  });
+
+  it('finds a component that is imported or exported under another name', () => {
+    const php = renderPhp(
+      '<div><Part label="A" /></div>',
+      `function Card({ label }) { return <b className="card">{label}</b>; }
+export { Card as Part };`,
+    );
+    expect(php).toContain('<b class="card">');
+  });
+
+  it('reads settings, comparisons and class objects', () => {
+    const php = renderPhp(
+      '<div><Part count={3} /></div>',
+      `import { useWpThemeMod, useWpTitle } from '@forgewp/react';
+import { cn } from '@/lib/utils';
+export function Part({ count }) {
+  const accent = useWpThemeMod('accent', 'blue');
+  const title = useWpTitle();
+  const many = count > 1;
+  return <p className={cn('p', { many })}>{accent}{title}{many ? 'Many' : 'One'}</p>;
+}`,
+    );
+    expect(php).toContain("get_theme_mod('accent', '') ?: 'blue'");
+    expect(php).toContain('get_the_title()');
+    expect(php).toContain("3 > 1 ? 'many' : ''");
+    expect(php).toContain('if (3 > 1)');
+    expect(php).not.toContain('[object Object]');
+  });
+
+  it("lets WordPress draw the editor preview when a nested component has its own variables", () => {
+    const own = "import { useWpMeta } from '@forgewp/react';\nexport function Part() { const name = useWpMeta('n', 'N'); return <p>{name}</p>; }";
+    renderPhp('<div><Part /></div>', own);
+    expect(JSON.stringify(compiled)).not.toContain('customEditJsx');
+    renderPhp('<div><Part label="x" /></div>', 'export function Part({ label }) { return <p>{label}</p>; }');
+    expect(JSON.stringify(compiled)).toContain('customEditJsx');
   });
 });

@@ -300,11 +300,28 @@ export function isForgeWpLinkTag(tagName, importMap) {
   );
 }
 
-/** The file that `import Hero from '…'` or `import { Card, Hero } from '…'` takes a component from. */
+/**
+ * Where a component comes from: the file, and its name there. `imported` is 'default' for
+ * `import Hero from '…'`, and Card for `import { Card as Box } from '…'`.
+ * @returns {{ importPath: string, imported: string }|null}
+ */
 export function findComponentImport(sourceCode, name) {
-  const named = `\\{(?:[^{}]*,)?\\s*${name}\\s*(?:,[^{}]*)?\\}`;
-  const match = sourceCode.match(
-    new RegExp(`import\\s+(?:${name}(?:\\s*,\\s*\\{[^{}]*\\})?|(?:[\\w$]+\\s*,\\s*)?${named})\\s+from\\s+["']([^"']+)["']`),
-  );
-  return match ? match[1] : null;
+  const importRe = /import\s+(?!type\b)(?:([\w$]+)\s*,?\s*)?(?:\{([^{}]*)\})?\s*from\s+["']([^"']+)["']/g;
+  for (const [, defaultName, names = '', importPath] of sourceCode.matchAll(importRe)) {
+    if (defaultName === name) return { importPath, imported: 'default' };
+    for (const specifier of names.split(',')) {
+      const [imported, local = imported] = specifier.trim().split(/\s+as\s+/);
+      if (local === name) return { importPath, imported };
+    }
+  }
+  return null;
+}
+
+/** The name that a component has in its own file: an import tells the name it's exported by. */
+export function componentNameInFile(sourceCode, imported, name) {
+  const renamed = sourceCode.match(new RegExp(`export\\s*\\{[^}]*?([A-Za-z_$][\\w$]*)\\s+as\\s+${imported}\\s*[,}]`));
+  if (renamed) return renamed[1];
+  if (imported !== 'default') return imported;
+  if (new RegExp(`(?:function|const)\\s+${name}\\b`).test(sourceCode)) return name;
+  return sourceCode.match(/export\s+default\s+(?:function\s+)?([A-Z][\w$]*)/)?.[1] ?? name;
 }

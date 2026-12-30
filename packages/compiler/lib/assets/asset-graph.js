@@ -152,7 +152,7 @@ export class AssetGraph {
 
     // Match Next.js hashed static media URLs (e.g. /assets/media/hero.a1b2c3d4.png or /_next/static/media/hero.a1b2c3d4.png)
     const nextMediaMatch = withoutSlash.match(
-      /^(?:_next\/static\/media|assets\/media)\/([^/?#]+)\.([a-f0-9]{6,16})\.([a-z0-9]+)$/i,
+      /^(?:_next\/static\/media|assets\/media)\/([^/?#]+)\.([a-z0-9_-]{6,20})\.([a-z0-9]+)$/i,
     );
     if (nextMediaMatch) {
       const targetBasename = `${nextMediaMatch[1]}.${nextMediaMatch[3]}`.toLowerCase();

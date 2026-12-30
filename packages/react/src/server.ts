@@ -12,6 +12,9 @@
  */
 
 import React from 'react';
+import { isStaticImage, withImageMarker } from './editable-schema.js';
+import { renderImage, type WpImageProps } from './components/image-markup.js';
+import { renderRepeaterMarkup } from './components/repeater-markup.js';
 import {
   ForgeWpRuntimeError,
   isAuthMeAllowed,
@@ -409,6 +412,11 @@ function appendQueryAndFragment(
     out += `#${cleanFragment}`;
   }
   return out;
+}
+
+/** Escapes underscores too, so that the compiler can find where the default ends. */
+function encodeTokenDefault(value: string): string {
+  return encodeURIComponent(value).replace(/_/g, '%5F');
 }
 
 function sanitizeTokenKey(key: string): string {
@@ -2460,7 +2468,7 @@ export function createWpServerClient(options: WpServerClientOptions = {}): WpSer
     getOption(key, defaultValue = '') {
       const safeKey = sanitizeTokenKey(key);
       if (isNativeWordPressExport()) {
-        return `__FORGEWP_OPTION_${safeKey}_DEFAULT_${encodeURIComponent(defaultValue)}__`;
+        return `__FORGEWP_OPTION_${safeKey}_DEFAULT_${encodeTokenDefault(defaultValue)}__`;
       }
       if (
         cachedSiteSettings &&
@@ -2480,7 +2488,7 @@ export function createWpServerClient(options: WpServerClientOptions = {}): WpSer
     getThemeMod(key, defaultValue = '') {
       const safeKey = sanitizeTokenKey(key);
       if (isNativeWordPressExport()) {
-        return `__FORGEWP_THEME_MOD_${safeKey}_DEFAULT_${encodeURIComponent(defaultValue)}__`;
+        return `__FORGEWP_THEME_MOD_${safeKey}_DEFAULT_${encodeTokenDefault(defaultValue)}__`;
       }
       if (
         cachedSiteSettings &&
@@ -2500,7 +2508,7 @@ export function createWpServerClient(options: WpServerClientOptions = {}): WpSer
     async getLiveOption(key, defaultValue = '') {
       const safeKey = sanitizeTokenKey(key);
       if (isNativeWordPressExport()) {
-        return `__FORGEWP_OPTION_${safeKey}_DEFAULT_${encodeURIComponent(defaultValue)}__`;
+        return `__FORGEWP_OPTION_${safeKey}_DEFAULT_${encodeTokenDefault(defaultValue)}__`;
       }
       const settings = await this.getSiteSettings();
       const value = settings.options[safeKey];
@@ -2510,7 +2518,7 @@ export function createWpServerClient(options: WpServerClientOptions = {}): WpSer
     async getLiveThemeMod(key, defaultValue = '') {
       const safeKey = sanitizeTokenKey(key);
       if (isNativeWordPressExport()) {
-        return `__FORGEWP_THEME_MOD_${safeKey}_DEFAULT_${encodeURIComponent(defaultValue)}__`;
+        return `__FORGEWP_THEME_MOD_${safeKey}_DEFAULT_${encodeTokenDefault(defaultValue)}__`;
       }
       const settings = await this.getSiteSettings();
       const value = settings.themeMods[safeKey];
@@ -2520,7 +2528,7 @@ export function createWpServerClient(options: WpServerClientOptions = {}): WpSer
     getField(key, defaultValue = '') {
       const safeKey = sanitizeTokenKey(key);
       if (isNativeWordPressExport()) {
-        return `__FORGEWP_META_${safeKey}_DEFAULT_${encodeURIComponent(defaultValue)}__`;
+        return `__FORGEWP_META_${safeKey}_DEFAULT_${encodeTokenDefault(defaultValue)}__`;
       }
       return Object.prototype.hasOwnProperty.call(metaMap, safeKey)
         ? metaMap[safeKey]
@@ -3183,6 +3191,12 @@ export async function guardProtectedPage(
   return { allowed: true, status: 200, auth };
 }
 
+/** A photo with a `src` as well, so that both `<WpImage src={photo}>` and `<Image src={photo}>` take it. */
+function toFieldPhoto(value: unknown) {
+  const photo = normalizeEditableImage(value);
+  return photo && { ...photo, src: photo.url };
+}
+
 function normalizeEditableFieldValue(field: any, rawValue: unknown, defaultVal: any): any {
   if (
     rawValue === null ||
@@ -3191,7 +3205,7 @@ function normalizeEditableFieldValue(field: any, rawValue: unknown, defaultVal: 
     (Array.isArray(rawValue) && rawValue.length === 0)
   ) {
     if (field?.type === 'image') {
-      return normalizeEditableImage(defaultVal) ?? defaultVal ?? null;
+      return toFieldPhoto(defaultVal) ?? defaultVal ?? null;
     }
     return defaultVal;
   }
@@ -3204,7 +3218,7 @@ function normalizeEditableFieldValue(field: any, rawValue: unknown, defaultVal: 
       return Number.isNaN(parsed) ? defaultVal : parsed;
     }
     case 'image':
-      return normalizeEditableImage(rawValue) ?? normalizeEditableImage(defaultVal) ?? null;
+      return toFieldPhoto(rawValue) ?? toFieldPhoto(defaultVal);
     case 'repeater': {
       if (!Array.isArray(rawValue)) return Array.isArray(defaultVal) ? defaultVal : [];
       const subFields = field.fields && typeof field.fields === 'object' ? field.fields : {};
@@ -3286,9 +3300,17 @@ export function getWpEditable<T extends Record<string, any>>(
         out[key] = defaultVal;
         continue;
       }
+      if (field?.type === 'image' && isStaticImage(defaultVal)) {
+        out[key] = withImageMarker((value) => (source as WpServerClient).getField(key, value as string), defaultVal);
+        continue;
+      }
       const raw = (source as WpServerClient).getField(
         key,
-        typeof defaultVal === 'string' ? defaultVal : String(defaultVal ?? ''),
+        typeof defaultVal === 'string'
+          ? defaultVal
+          : field?.type === 'image'
+            ? (normalizeEditableImage(defaultVal)?.url ?? '')
+            : String(defaultVal ?? ''),
       );
       if (typeof raw === 'string' && raw.startsWith('__FORGEWP_META_')) {
         out[key] = raw;
@@ -3770,11 +3792,48 @@ export function WpServerComments({
   );
 }
 
+/**
+ * Server Component counterpart of the client `<WpImage>`. `src` takes an imported image, a path, or
+ * an image field from `wpClient.getEditable()`, in development, decoupled mode and the native export.
+ */
+export function WpServerImage(props: WpImageProps): React.ReactElement | null {
+  return renderImage(props, {
+    compileTime: isNativeWordPressExport(),
+    live: Boolean(readEnv('FORGEWP_WP_URL')) || isProductionRuntime(),
+    post: null,
+    resolveAsset: (path) => path,
+  });
+}
+
+export interface WpServerRepeaterProps<T> {
+  /** The field's key in the editable schema. */
+  name: string;
+  /** The rows, such as `fields.team` from `wpClient.getEditable()`. The native export reads them in WordPress. */
+  defaultValue?: readonly T[];
+  children: (row: T, index: number) => React.ReactNode;
+}
+
+/** Server Component counterpart of the client `<WpRepeater>`. */
+export function WpServerRepeater<T extends Record<string, any>>({
+  name,
+  defaultValue = [],
+  children,
+}: WpServerRepeaterProps<T>): React.ReactElement {
+  if (isNativeWordPressExport()) return renderRepeaterMarkup<T>(name, children, defaultValue[0]);
+  return React.createElement(
+    React.Fragment,
+    null,
+    ...(Array.isArray(defaultValue) ? defaultValue : []).map((row, index) => children(row, index)),
+  );
+}
+
 // Unified component aliases so Next.js Server Components can import the exact same
 // component names from `@forgewp/react` (resolved via the `"react-server"` export condition)
 // as Vite React apps. `WpServer*` names remain exported for backwards compatibility.
 export const WpQueryLoop = WpServerLoop;
 export const WpMenu = WpServerMenu;
+export const WpImage = WpServerImage;
+export const WpRepeater = WpServerRepeater;
 export const WpPostTerms = WpServerPostTerms;
 export const WpTermsLoop = WpServerTermsLoop;
 export const WpComments = WpServerComments;
@@ -3784,6 +3843,8 @@ export const WpAuthGate = WpServerAuthGate;
 export type {
   WpServerLoopProps as WpQueryLoopProps,
   WpServerMenuProps as WpMenuProps,
+  WpImageProps,
+  WpServerRepeaterProps as WpRepeaterProps,
   WpServerPostTermsProps as WpPostTermsProps,
   WpServerTermsLoopProps as WpTermsLoopProps,
   WpServerCommentsProps as WpCommentsProps,

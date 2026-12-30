@@ -5,7 +5,7 @@ import { resolveImportedDefaults } from './editor-scope.js';
  * Local variables of the components nested in a block, collected while their markup is expanded.
  * render.php is one flat scope, so each gets a name of its own there.
  *
- * @typedef {{ declarations: string[], nextId: number, attributes: string[] }} NestedLocals
+ * @typedef {{ declarations: string[], nextId: number, attributes: string[], unboundInEditor?: boolean }} NestedLocals
  */
 
 /**

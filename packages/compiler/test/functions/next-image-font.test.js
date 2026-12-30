@@ -46,20 +46,28 @@ function walkFiles(dir, base = dir) {
 }
 
 describe('Next.js next/image & next/font native WordPress packaging', () => {
-  it('enables images.unoptimized in withForgeWP() only during FORGEWP_NATIVE_EXPORT=1 in native mode', () => {
+  it('enables images.unoptimized in withForgeWP() in native mode, where Next.js has no image optimizer', () => {
     const prevExport = process.env.FORGEWP_NATIVE_EXPORT;
     const prevMode = process.env.FORGEWP_DEPLOYMENT_MODE;
     try {
       delete process.env.FORGEWP_NATIVE_EXPORT;
       delete process.env.FORGEWP_DEPLOYMENT_MODE;
 
-      // Dev / non-export mode leaves images untouched
+      // `next dev` uses output: 'export' too, and next/image fails there without it
       const devCfg = withForgeWP({});
-      expect(devCfg.images).toBeUndefined();
+      expect(devCfg.images).toEqual({ unoptimized: true });
+      expect(withForgeWP({ output: 'standalone' }).images).toBeUndefined();
 
       // Decoupled mode leaves images untouched
       const decoupledCfg = withForgeWP({}, { deploymentMode: 'decoupled' });
       expect(decoupledCfg.images).toBeUndefined();
+
+      // With WordPress's address, next/image can load the photos picked there
+      process.env.FORGEWP_WP_URL = 'https://cms.example.com/';
+      const pattern = { protocol: 'https', hostname: 'cms.example.com', port: '', pathname: '/**' };
+      expect(withForgeWP({ images: { remotePatterns: [{ hostname: 'a.com' }] } }, { deploymentMode: 'decoupled' }).images)
+        .toEqual({ remotePatterns: [{ hostname: 'a.com' }, pattern] });
+      delete process.env.FORGEWP_WP_URL;
 
       // Native export sets images.unoptimized = true while preserving user image config
       process.env.FORGEWP_NATIVE_EXPORT = '1';

@@ -32,53 +32,23 @@ export function resolveIslandChunk(viteManifest, island, themeRoot = process.cwd
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join("");
 
-  // Pass 1: Prioritize explicit entry chunks (isEntry === true) created by getHydrationRollupInputs
-  for (const [key, value] of Object.entries(viteManifest)) {
-    if (!value || !value.file || !value.isEntry) continue;
-
-    if (value.name === island || key === island) {
-      return value.file;
-    }
-
-    const src = value.src || key;
-    const srcNorm = String(src).replace(/\\/g, "/");
-    if (
-      isIslandSource(srcNorm, pascalName, island)
-    ) {
-      return value.file;
-    }
-
-    const fileBasename = path.basename(value.file);
-    if (
-      fileBasename === `${island}.js` ||
-      (fileBasename.startsWith(`${island}-`) && fileBasename.endsWith(".js"))
-    ) {
-      return value.file;
-    }
-  }
-
-  // Pass 2: Fallback to non-entry chunks if no entry chunk matched
-  for (const [key, value] of Object.entries(viteManifest)) {
-    if (!value || !value.file) continue;
-
-    if (value.name === island || key === island) {
-      return value.file;
-    }
-
-    const src = value.src || key;
-    const srcNorm = String(src).replace(/\\/g, "/");
-    if (
-      isIslandSource(srcNorm, pascalName, island)
-    ) {
-      return value.file;
-    }
-
-    const fileBasename = path.basename(value.file);
-    if (
-      fileBasename === `${island}.js` ||
-      (fileBasename.startsWith(`${island}-`) && fileBasename.endsWith(".js"))
-    ) {
-      return value.file;
+  const matches = [
+    // The Rollup input name is exact.
+    (value, key) => value.name === island || key === island,
+    (value, key) => isIslandSource(String(value.src || key).replace(/\\/g, "/"), pascalName, island),
+    // The name and its content hash. A longer island name, such as gallery-island1 for gallery
+    // (a part split from it), is another island.
+    (value) => {
+      const file = path.basename(value.file);
+      return file === `${island}.js` || (file.startsWith(`${island}-`) && /^[\w-]{8}\.js$/.test(file.slice(island.length + 1)));
+    },
+  ];
+  // Entry chunks, which getHydrationRollupInputs() creates, come before shared ones.
+  const chunks = Object.entries(viteManifest).filter(([, value]) => value?.file);
+  for (const entries of [chunks.filter(([, value]) => value.isEntry), chunks]) {
+    for (const isMatch of matches) {
+      const found = entries.find(([key, value]) => isMatch(value, key));
+      if (found) return found[1].file;
     }
   }
 

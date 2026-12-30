@@ -313,6 +313,15 @@ describe('resolveIslandChunk — hyphenated island ids vs Vite hashes', () => {
     expect(resolveIslandChunk(manifest, 'count-up')).toBe('assets/count-up-Dtfp7iNm.js');
   });
 
+  it('does not take a part split from a component for the component itself', () => {
+    const parts = {
+      a: { file: 'assets/gallery-island1-YOzsVm0c.js', name: 'gallery-island1', isEntry: true },
+      b: { file: 'assets/gallery-CeSAdrJH.js', name: 'gallery', src: 'src/components/nest.tsx', isEntry: true },
+    };
+    expect(resolveIslandChunk(parts, 'gallery')).toBe('assets/gallery-CeSAdrJH.js');
+    expect(resolveIslandChunk({ a: parts.a }, 'gallery') ?? null).toBeNull();
+  });
+
   it('still resolves same-named files (header, product-hotspot)', () => {
     expect(resolveIslandChunk(manifest, 'header')).toBe('assets/header-V77EITx8.js');
     expect(resolveIslandChunk(manifest, 'product-hotspot')).toBe('assets/product-hotspot-DVApi_vs.js');

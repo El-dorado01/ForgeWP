@@ -1,8 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
+import sharp from 'sharp';
 
 const traverse = traverseModule.default || traverseModule;
 
@@ -575,6 +577,51 @@ export function redirect(href) { go(href, true); throw new Error('NEXT_REDIRECT'
 export const permanentRedirect = redirect;
 export function notFound() { throw new Error('NEXT_NOT_FOUND'); }
 export const ReadonlyURLSearchParams = URLSearchParams;
+`,
+        loader: 'js',
+      }));
+
+      // `import photo from './photo.jpg'` is `{ src, width, height }`, as in Next.js.
+      build.onLoad({ filter: /\.(?:png|jpe?g|webp|avif|gif|svg|ico|bmp)$/i }, async (args) => {
+        const contents = readFileSync(args.path);
+        const ext = path.extname(args.path);
+        const hash = createHash('sha256').update(contents).digest('hex').slice(0, 8);
+        const name = `${path.basename(args.path, ext)}-${hash}${ext}`;
+        mkdirSync(path.join(islandsOutDir, 'media'), { recursive: true });
+        copyFileSync(args.path, path.join(islandsOutDir, 'media', name));
+        const { width, height } = await sharp(contents).metadata().catch(() => ({}));
+        return {
+          contents: `export default { src: new URL(${JSON.stringify(`./media/${name}`)}, import.meta.url).href, width: ${width}, height: ${height} };`,
+          loader: 'js',
+        };
+      });
+
+      // The photos in WordPress are ready to show, so next/image is a plain image, as in the export.
+      build.onResolve({ filter: /^next\/image$/ }, () => ({
+        path: 'next/image',
+        namespace: 'forgewp-next-image-shim',
+      }));
+      build.onLoad({ filter: /.*/, namespace: 'forgewp-next-image-shim' }, () => ({
+        contents: `const R = globalThis.React;
+const themeFile = (src) => {
+  const base = window.forgeWpHydration && window.forgeWpHydration.themeUri;
+  return base && /^\\/(?!\\/|wp-content\\/)/.test(src) ? base.replace(/\\/+$/, '') + src : src;
+};
+export default function Image({ src, alt, width, height, fill, priority, preload, loading, style, loader, quality, placeholder, blurDataURL, unoptimized, overrideSrc, onLoadingComplete, ...rest }) {
+  const image = src && src.default ? src.default : src;
+  const file = typeof image === 'string' ? image : (image && (image.src || image.url)) || '';
+  const eager = priority || preload;
+  return R.createElement('img', Object.assign({}, rest, {
+    alt,
+    src: themeFile(overrideSrc || file) || undefined,
+    width: fill ? undefined : width || (image && image.width) || undefined,
+    height: fill ? undefined : height || (image && image.height) || undefined,
+    loading: eager ? loading : loading || 'lazy',
+    fetchPriority: eager ? 'high' : rest.fetchPriority,
+    decoding: rest.decoding || 'async',
+    style: Object.assign(fill ? { position: 'absolute', height: '100%', width: '100%', inset: 0 } : {}, style),
+  }));
+}
 `,
         loader: 'js',
       }));

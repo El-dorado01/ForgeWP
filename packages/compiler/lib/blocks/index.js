@@ -18,6 +18,7 @@ import {
   flushEditableIssues,
 } from './scanner.js';
 import {
+  componentNameInFile,
   findComponentImport,
   findHtmlTagEnd,
   resolveIconToSvgHtml,
@@ -43,6 +44,7 @@ import {
   extractCurlyExpression,
   inlineJsxRenderHelperCalls,
   generatePhpMarkupFromJsx,
+  PHP_HOOK_CALLS,
 } from './php-transpiler.js';
 import {
   stripTypeScriptSyntax,
@@ -850,10 +852,11 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
               .trim()
               .match(/^<([A-Z][a-zA-Z0-9_-]*)\s*([^>]*?)\/?>$/);
             if (componentTagMatch) {
-              const compName = componentTagMatch[1];
+              let compName = componentTagMatch[1];
               resolvedComponentName = compName;
-              const importPath = findComponentImport(code, compName);
-              if (importPath) {
+              const componentImport = findComponentImport(code, compName);
+              if (componentImport) {
+                const { importPath } = componentImport;
                 let resolvedPath = '';
                 if (importPath.startsWith('@/')) {
                   resolvedPath = path.resolve(
@@ -889,6 +892,8 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
                 if (finalPath && existsSync(finalPath)) {
                   try {
                     const compContent = readBlockSource(finalPath);
+                    compName = componentNameInFile(compContent, componentImport.imported, compName);
+                    resolvedComponentName = compName;
                     const funcIndex = compContent.indexOf(
                       `function ${compName}`,
                     );
@@ -1037,6 +1042,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
             // event handlers, and live data are not safe to execute in this
             // compiler-generated editor component.
           } else {
+            const editorLocals = createNestedLocals();
             let editJsx = forceEditorPreview ? explicitEditorPreview : '';
             usesExplicitEditorPreview = forceEditorPreview;
             // paddingY/paddingX are excluded here — they're on every block by
@@ -1062,11 +1068,13 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
                   themeRoot,
                   0,
                   'editor',
+                  editorLocals,
                 );
                 if (
                   !usesExplicitEditorPreview &&
                   hasExplicitEditorPreview &&
-                  editJsx.includes('forgewp-editor-island-placeholder')
+                  (editorLocals.unboundInEditor ||
+                    editJsx.includes('forgewp-editor-island-placeholder'))
                 ) {
                   editJsx = expandNestedComponentTags(
                     explicitEditorPreview,
@@ -1206,10 +1214,14 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
                       ...settings._detectedPaddingTokens.x,
                     ]
                   : [];
-                settings.customEditJsx = injectPaddingClassesIntoEditJsx(
-                  customEditJsx,
-                  paddingTokensToStrip,
-                );
+                // The preview can't run a nested component's own variables. Without it, WordPress
+                // shows the block's PHP output.
+                if (usesExplicitEditorPreview || !editorLocals.unboundInEditor) {
+                  settings.customEditJsx = injectPaddingClassesIntoEditJsx(
+                    customEditJsx,
+                    paddingTokensToStrip,
+                  );
+                }
               } catch (e) {
                 console.warn(
                   `[Gutenberg Block Compiler] Failed to parse custom edit JSX for ${blockSlug}:`,
@@ -1636,16 +1648,17 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
             );
             const knownPhpCall =
               unknownCall &&
-              /^(Number|String|Boolean|parseInt|parseFloat|JSON\.parse|Math\.\w+|useWpPageLink|useWpMeta)$/.test(
+              (varValue.replace(PHP_HOOK_CALLS, '(').startsWith('(') ||
+              /^(Number|String|Boolean|parseInt|parseFloat|JSON\.parse|Math\.\w+|useWpPageLink)$/.test(
                 unknownCall[1],
-              );
+              ));
             const isClientOnly =
               referencesClientOnly ||
               /useRef|useState|useEffect|useMemo|useCallback|useWp|useIsEditorPreview|isEditorPreview|React\.|typeof\s+window|document\.|window\./.test(
-                varValue,
+                varValue.replace(PHP_HOOK_CALLS, '('),
               ) ||
-              varValue.includes('<') ||
-              varValue.includes('>') ||
+              // A callback or JSX. A comparison such as `count > 1` works in PHP.
+              /=>|<\/?[A-Za-z>]/.test(varValue) ||
               (unknownCall && !knownPhpCall) ||
               // dual-host layout helpers take setAttributes — never SSR
               /\bsetAttributes\b/.test(varValue);

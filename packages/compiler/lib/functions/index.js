@@ -1256,6 +1256,19 @@ function forgewp_get_repeater_field($meta_key, $sub_field_keys, $post_id = null)
         }
     }
     
+    // 5. Rows edited box by box on a page whose row count was never saved, or the default rows
+    if (empty($rows) && function_exists('forgewp_editables_box_rows')) {
+        $post = get_post($post_id);
+        $schemas = forgewp_editable_schemas();
+        $field = $post ? ($schemas[forgewp_editables_schema_for_post($post)][$meta_key] ?? null) : null;
+        if (is_array($field)) {
+            $rows = forgewp_editables_box_rows($post_id, $meta_key, $field);
+            if (empty($rows) && is_array($field['default'] ?? null)) {
+                $rows = $field['default'];
+            }
+        }
+    }
+    
     // Normalize rows to resolve image arrays/IDs to URLs
     if (is_array($rows)) {
         foreach ($rows as $index => $row) {
@@ -1275,6 +1288,8 @@ function forgewp_get_repeater_field($meta_key, $sub_field_keys, $post_id = null)
                         if ($url) {
                             $sub_val = $url;
                         }
+                    } elseif (is_string($sub_val) && strpos($sub_val, '/assets/') === 0) {
+                        $sub_val = '/' . forgewp_current_asset_path(substr($sub_val, 1));
                     }
                     
                     $rows[$index][$sub_key] = $sub_val;
@@ -1388,8 +1403,23 @@ function forgewp_resolve_image_source($source, $size = 'full') {
         return $source;
     }
 
-    $asset_path = preg_replace('#^(?:/|\\./|@/)+#', '', $source);
-    return get_theme_file_uri($asset_path);
+    return get_theme_file_uri(forgewp_current_asset_path(preg_replace('#^(?:/|\\./|@/)+#', '', $source)));
+}
+
+/**
+ * The current name of a packaged image. A default photo in a repeater row or a block is saved
+ * by its path, and a later export can give the file a new hash: assets/desk-<hash>.jpg.
+ */
+function forgewp_current_asset_path($path) {
+    if (!preg_match('#^(assets/.+-)[A-Za-z0-9_-]{8}(\\.[a-z0-9]+)$#', $path, $name) || strpos($path, '..') !== false || file_exists(get_theme_file_path($path))) {
+        return $path;
+    }
+    foreach ((array) glob(get_theme_file_path($name[1]) . '*' . $name[2]) as $file) {
+        if (strlen(basename($file)) === strlen(basename($path))) {
+            return dirname($path) . '/' . basename($file);
+        }
+    }
+    return $path;
 }
 
 /**
@@ -1817,6 +1847,18 @@ if (!function_exists('forgewp_register_decoupled_rest_bridge')) {
   themePhp += "\n\nadd_filter('forgewp_seo_theme_head', function ($html) {\n    if (forgewp_seo_plugin_active() || !function_exists('forgewp_resolve_head_target')) {\n        return $html;\n    }\n    $target = forgewp_resolve_head_target();\n    if (!$target || !file_exists($target)) {\n        return $html;\n    }\n    ob_start();\n    include $target;\n    return $html . preg_replace('/<title>.*?<\\/title>/is', '', (string) ob_get_clean());\n});\n";
   // R5: the theme resolves its own asset paths for the editables resource (backend stays theme-independent).
   themePhp += "\n\nadd_filter('forgewp_editables_image_source', function ($value) {\n    return function_exists('forgewp_resolve_image_source') ? forgewp_resolve_image_source($value) : $value;\n});\n";
+  themePhp += `
+// next/image needs the size of a default photo, which is a file of this theme.
+add_filter('forgewp_editables_image', function ($image) {
+    $theme_url = get_template_directory_uri() . '/';
+    if (strpos($image['url'], $theme_url) !== 0) {
+        return $image;
+    }
+    $file = get_template_directory() . '/' . substr($image['url'], strlen($theme_url));
+    $size = validate_file($file) === 0 && is_file($file) ? wp_getimagesize($file) : false;
+    return $size ? array_merge($image, array('width' => (int) $size[0], 'height' => (int) $size[1])) : $image;
+});
+`;
 
   // Append opt-in WooCommerce Products Data Seeder
   const seedProductsPhp = buildSeedProductsPhp(config, themeRoot);

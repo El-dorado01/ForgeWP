@@ -1,6 +1,7 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import {
+  componentNameInFile,
   findComponentImport,
   findHtmlTagEnd,
   isForgeWpLinkTag,
@@ -852,12 +853,19 @@ function writeOutClassNames(jsx) {
     CallExpression(path) {
       const { callee, arguments: args, start, end } = path.node;
       if (callee.type !== 'Identifier' || !['cn', 'clsx', 'cx', 'classNames'].includes(callee.name)) return;
-      if (args.some(({ type }) => ['ObjectExpression', 'ArrayExpression', 'SpreadElement'].includes(type))) return;
+      const isFlat = ({ type, properties }) =>
+        type === 'ObjectExpression'
+          ? properties.every((property) => property.type === 'ObjectProperty' && !property.computed)
+          : type !== 'ArrayExpression' && type !== 'SpreadElement';
+      if (!args.every(isFlat)) return;
       const parts = args.flatMap((arg) => {
         if (arg.type === 'StringLiteral') return arg.value.replace(/[\\`$]/g, '\\$&') || [];
         if (arg.type === 'NullLiteral' || arg.type === 'BooleanLiteral') return [];
         if (arg.type === 'Identifier' && arg.name === 'undefined') return [];
         if (arg.type === 'TemplateLiteral') return source(arg).slice(1, -1);
+        if (arg.type === 'ObjectExpression') {
+          return arg.properties.map(({ key, value }) => `\${${source(value)} ? ${phpStringLiteral(key.name ?? key.value)} : ''}`);
+        }
         if (arg.type === 'LogicalExpression' && arg.operator === '&&') {
           return `\${${source(arg.left)} ? ${source(arg.right)} : ''}`;
         }
@@ -876,6 +884,10 @@ function phpStringLiteral(value) {
   return `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }
 
+/** Calls to the hooks that translateJsExpressionToPhp() can write as PHP. */
+export const PHP_HOOK_CALLS =
+  /\buseWp(?:Title|Content|Excerpt|Permalink|Date|ModifiedDate|Author|FeaturedImage|CustomField|Field|Meta|Option|ThemeMod)\s*\(/g;
+
 const WP_DATA_HOOKS = new Set([
   'useWpTitle',
   'useWpContent',
@@ -888,6 +900,8 @@ const WP_DATA_HOOKS = new Set([
   'useWpCustomField',
   'useWpField',
   'useWpMeta',
+  'useWpOption',
+  'useWpThemeMod',
 ]);
 
 function translateWpDataHookCall(node, source, blockAttrKeys, localVars, freeFunctions) {
@@ -935,11 +949,15 @@ function translateWpDataHookCall(node, source, blockAttrKeys, localVars, freeFun
         )
       : "''";
 
+  if (name === 'useWpOption' || name === 'useWpThemeMod') {
+    // `?:` for an option that was saved empty, as in the browser.
+    return `(${name === 'useWpOption' ? 'get_option' : 'get_theme_mod'}(${fieldExpr}, '') ?: ${fallbackExpr})`;
+  }
   return `forgewp_get_meta_value(${fieldExpr}, ${fallbackExpr}, false, null, false)`;
 }
 
 function extractWpDataHookCalls(expression, blockAttrKeys, localVars, freeFunctions) {
-  if (!/\buseWp(?:Title|Content|Excerpt|Permalink|Date|ModifiedDate|Author|FeaturedImage|CustomField|Field|Meta)\s*\(/.test(expression)) {
+  if (expression.search(PHP_HOOK_CALLS) === -1) {
     return { expression, replacements: [] };
   }
 
@@ -1446,9 +1464,10 @@ export function resolveImportedComponentJsx(
   callSiteAttrsStr = '',
   callSiteChildrenStr = '',
 ) {
-  const importPath = findComponentImport(sourceCode, compName);
+  const componentImport = findComponentImport(sourceCode, compName);
   let finalPath = '';
-  if (importPath) {
+  if (componentImport) {
+    const { importPath } = componentImport;
     let resolvedPath = '';
     if (importPath.startsWith('@/')) {
       resolvedPath = path.resolve(
@@ -1492,6 +1511,7 @@ export function resolveImportedComponentJsx(
     // itself have been auto-split, in which case its rewritten shell — not
     // the dev's original file content — is the real source of truth.
     const compContent = readBlockSource(finalPath);
+    if (componentImport) compName = componentNameInFile(compContent, componentImport.imported, compName);
     const componentSource =
       finalPath === sourceFilePath
         ? findSameFileComponentSource(compName, compContent)
@@ -1652,7 +1672,9 @@ export function resolveImportedComponentJsx(
       }
     }
     if (!compJsx) return null;
+    let hasOwnVariables = false;
     if (mode === 'editor') {
+      const jsxNodeStart = componentSource.indexOf(compJsx);
       let componentParams = null;
       let componentPath = null;
       const componentAst = tryParseSource(componentSource);
@@ -1819,6 +1841,10 @@ export function resolveImportedComponentJsx(
           }
         }
       }
+      // The editor's preview has the component's markup, not its body.
+      hasOwnVariables = Object.values(componentPath?.scope.bindings ?? {}).some(
+        (binding) => binding.path.isVariableDeclarator() && binding.referencePaths.some(({ node }) => node.start >= jsxNodeStart),
+      );
       const refParam =
         componentParams?.[1]?.type === 'Identifier'
           ? componentParams[1].name
@@ -1838,7 +1864,7 @@ export function resolveImportedComponentJsx(
     // (e.g. wrapper -> BlockComponent -> Grid) has an import that only exists in
     // BlockComponent's source, not the wrapper's, so re-using the original sourceCode/
     // sourceFilePath at every depth would never find it.
-    return { jsx: compJsx, sourceCode: compContent, sourceFilePath: finalPath };
+    return { jsx: compJsx, name: compName, sourceCode: compContent, sourceFilePath: finalPath, hasOwnVariables };
   } catch {
     return null;
   }
@@ -1902,9 +1928,12 @@ function expandNestedTagsAstPass(
           callSiteChildrenStr,
         );
         if (resolved) {
+          // The body of the block's top component runs in the preview, as the code around its markup.
+          const isTopComponent = _depth === 0 && ast.program.body[0]?.expression === node;
+          if (resolved.hasOwnVariables && !isTopComponent) locals.unboundInEditor = true;
           const boundJsx =
             mode === 'php'
-              ? bindNestedComponent(resolved, name, node, jsxText, { themeRoot, locals, loopNames })
+              ? bindNestedComponent(resolved, resolved.name || name, node, jsxText, { themeRoot, locals, loopNames })
               : resolved.jsx;
           const compJsx = expandNestedComponentTags(
             boundJsx,

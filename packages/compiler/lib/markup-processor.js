@@ -1154,13 +1154,22 @@ function compileImage(attrsStr, options) {
       loading: getAttr('loading') || (priority ? 'eager' : 'lazy'),
       decoding: getAttr('decoding') || 'async',
       sizes: getAttr('sizes'),
+      extra: extraImageAttrs(attrsStr),
     },
     options,
   );
 }
 
+/** Attributes that <WpImage> passes on to the image as they are, such as style, title or data-*. */
+function extraImageAttrs(attrsStr) {
+  const own = /^(?:class|data-(?:src|id|field|size|class-name|alt|width|height|priority|loading|decoding|sizes|placeholder|blur-data-url|optimize))$/;
+  return [...attrsStr.matchAll(/([a-zA-Z_:][\w:.-]*)="([^"]*)"/g)]
+    .filter(([, name]) => !own.test(name))
+    .map(([, name, value]) => ({ name, value }));
+}
+
 function renderImage(image, options) {
-  const { id, field, src, size, className, alt, width, height, priority, loading, decoding, sizes } = image;
+  const { id, field, src, size, className, alt, width, height, priority, loading, decoding, sizes, extra = [] } = image;
   const { textDomain, assetGraph } = options;
 
   // PHP attribute array for wp_get_attachment_image
@@ -1175,6 +1184,7 @@ function renderImage(image, options) {
     if (loading) phpAttrs.push(`'loading' => '${loading}'`);
     if (decoding) phpAttrs.push(`'decoding' => '${decoding}'`);
   }
+  for (const { name, value } of extra) phpAttrs.push(`'${name}' => ${attributePhpExpr(value, options)}`);
   const attachment = (idExpr) =>
     `wp_get_attachment_image( ${idExpr}, '${size}', false, array( ${phpAttrs.join(', ')} ) )`;
 
@@ -1195,6 +1205,9 @@ function renderImage(image, options) {
     if (decoding) htmlAttrs.push(`decoding="${decoding}"`);
   }
   if (sizes) htmlAttrs.push(`sizes="${sizes}"`);
+  for (const { name, value } of extra) {
+    htmlAttrs.push(`${name}="${hasDynamicMarker(value) ? `<?php echo esc_attr( ${attributePhpExpr(value, options)} ); ?>` : value}"`);
+  }
   const img = (url, extra = []) => `<img src="${url}" ${[...htmlAttrs, ...extra].join(' ')} />`;
 
   // The value is only known in WordPress. While it's empty, the default image shows, with

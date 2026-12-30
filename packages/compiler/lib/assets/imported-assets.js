@@ -46,6 +46,25 @@ export function createImportedAssetReplacer({ themeRoot, outDir, assetFiles }) {
 }
 
 /**
+ * Turns the URLs in a page's `<head>` into theme URLs. React preloads a page's photos there, and
+ * Next.js links its icons, both from the site's root, where WordPress has no such file.
+ *
+ * @param {string} html
+ * @param {string} outDir
+ */
+export function resolveHeadAssets(html, outDir) {
+  return html
+    // Which photo a field shows is only known in WordPress. Next.js media has WebP sizes in the
+    // theme, and the export preloads those itself for images with `priority`.
+    .replace(/<link\b(?=[^>]*\brel="preload")(?=[^>]*\bas="image")(?=[^>]*="[^"]*(?:__FORGEWP_|\/assets\/media\/))[^>]*>/g, '')
+    .replace(/(<link\b[^>]*\shref=")\/(?!\/)([^"?#<]+)([^"<]*")/g, (link, before, file, after) =>
+      isFile(path.join(outDir, file))
+        ? `${before}<?php echo esc_url( get_theme_file_uri( '${file.replace(/'/g, "\\'")}' ) ); ?>${after}`
+        : link,
+    );
+}
+
+/**
  * Points image defaults in editable schemas at the packaged files, in place. The schemas end
  * up inside PHP strings and JSON, where a marker can't become a PHP tag.
  *
