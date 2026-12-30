@@ -27,7 +27,7 @@ export function createImportedAssetReplacer({ themeRoot, outDir, assetFiles }) {
     return output;
   };
 
-  return (markup) => {
+  const replace = (markup) => {
     if (!markup) return '';
     return markup
       // Already inside get_theme_file_uri( '…' ): only the path is needed.
@@ -41,4 +41,22 @@ export function createImportedAssetReplacer({ themeRoot, outDir, assetFiles }) {
           `<?php echo esc_url( get_template_directory_uri() ); ?>/${packagedPath(srcPath)}`,
       );
   };
+  replace.packagedPath = packagedPath;
+  return replace;
+}
+
+/**
+ * Points image defaults in editable schemas at the packaged files, in place. The schemas end
+ * up inside PHP strings and JSON, where a marker can't become a PHP tag.
+ *
+ * @param {any} value the schemas, or any part of them
+ * @param {(srcPath: string) => string} packagedPath
+ */
+export function resolveImportedAssetDefaults(value, packagedPath) {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, entry] of Object.entries(value)) {
+    const marker = typeof entry === 'string' && entry.match(/^__FORGEWP_ASSET__([a-zA-Z0-9_\-./]+)$/);
+    if (marker) value[key] = `/${packagedPath(marker[1])}`;
+    else resolveImportedAssetDefaults(entry, packagedPath);
+  }
 }

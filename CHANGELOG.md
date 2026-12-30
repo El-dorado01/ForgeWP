@@ -10,6 +10,17 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Fixes
+
+- **Photos that come from WordPress show in `<WpImage>`** (`@forgewp/compiler`). `<WpImage src={useWpMeta('photo', hero)} />`
+  exported a broken image, and so did a `src` or `alt` from any other WordPress hook, such as `alt={useWpTitle()}`. The
+  page now shows the default photo, with its WebP sizes, until an editor picks one. The picked photo comes from the
+  Media Library with its own sizes. If that photo is deleted, the default shows again.
+- **`<img src={useWpMeta('photo', hero)} />` works too**, with an imported image or a path from `public/`.
+- **An editable schema can use an imported image as a default.** `image({ default: hero })` made the export skip the
+  whole schema, so none of its fields showed in WordPress.
+- **Default photos are no longer saved into pages.** The path went stale when a later export renamed the file.
+
 ## 2026-12-29: compiler 0.6.22, create-forgewp 0.6.21 patch
 
 | Package | Version |

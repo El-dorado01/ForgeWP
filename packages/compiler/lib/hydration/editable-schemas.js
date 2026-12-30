@@ -64,13 +64,13 @@ export function scanForEditableSchemas(themeRoot) {
 
       // Composed page: pageEditableSections + section files
       if (content.includes("pageEditableSections")) {
-        parsed = parseComposedPageEditable(filePath, content);
+        parsed = parseComposedPageEditable(filePath, content, themeRoot);
       }
 
       if (!parsed) {
         const schemaStr = extractDefineEditableContent(content);
         if (schemaStr) {
-          parsed = parseEditableSchema(schemaStr, filePath);
+          parsed = parseEditableSchema(schemaStr, filePath, themeRoot);
         }
       }
 
@@ -110,7 +110,7 @@ function priority(filePath) {
  *   ];
  * and merge schemas from cms/editables/sections/<section>.ts
  */
-function parseComposedPageEditable(pageFilePath, content) {
+function parseComposedPageEditable(pageFilePath, content, themeRoot) {
   const match = content.match(
     /export\s+const\s+pageEditableSections\s*=\s*(\[[\s\S]*?\]);/,
   );
@@ -140,7 +140,7 @@ function parseComposedPageEditable(pageFilePath, content) {
     const sectionCode = readFileSync(resolved, "utf8");
     const schemaStr = extractDefineEditableContent(sectionCode);
     if (!schemaStr) continue;
-    const schema = parseEditableSchema(schemaStr, resolved);
+    const schema = parseEditableSchema(schemaStr, resolved, themeRoot);
     if (!schema) continue;
 
     const prefix = entry.prefix || "";
@@ -152,6 +152,31 @@ function parseComposedPageEditable(pageFilePath, content) {
   }
 
   return merged;
+}
+
+/**
+ * `import hero from '../../src/assets/hero.jpg'` as a const, so that a schema can use an
+ * imported image as a default. The value is the marker that imported files have during
+ * export (asset-loader.js); resolveImportedAssetDefaults() turns it into the packaged path.
+ * @param {string} fileContent
+ * @param {string} filePath
+ * @param {string} themeRoot
+ * @returns {string} JS prelude statements
+ */
+function extractImageImportPrelude(fileContent, filePath, themeRoot) {
+  let prelude = "";
+  const re = /^import\s+([A-Za-z_$][\w$]*)\s+from\s+(['"])([^'"]+\.(?:png|jpe?g|webp|svg|gif|avif))\2/gim;
+  for (const [, name, , specifier] of fileContent.matchAll(re)) {
+    let file;
+    if (specifier.startsWith(".")) file = path.resolve(path.dirname(filePath), specifier);
+    else if (specifier.startsWith("@/")) file = path.join(themeRoot, "src", specifier.slice(2));
+    else if (specifier.startsWith("/")) file = path.join(themeRoot, "public", specifier);
+    else continue;
+    const relative = path.relative(themeRoot, file).replace(/\\/g, "/").replace(/^public\//, "");
+    if (relative.startsWith("..")) continue;
+    prelude += `const ${name} = ${JSON.stringify(`__FORGEWP_ASSET__${relative}`)};\n`;
+  }
+  return prelude;
 }
 
 /**
@@ -305,7 +330,7 @@ function extractPlainEditableObject(fileContent) {
  * Eval defineEditable object literal. Injects same-file const declarations
  * (ICON_ALLOWLIST, etc.) when present — mirrors block scanner behaviour.
  */
-function parseEditableSchema(schemaStr, filePathForConsts) {
+function parseEditableSchema(schemaStr, filePathForConsts, themeRoot) {
   const text = (opts) => ({ type: "text", ...opts });
   const richText = (opts) => ({ type: "richText", ...opts });
   const image = (opts) => ({ type: "image", ...opts });
@@ -331,6 +356,7 @@ function parseEditableSchema(schemaStr, filePathForConsts) {
         fileContent,
         editableIdx === -1 ? fileContent.length : editableIdx,
       );
+      prelude = extractImageImportPrelude(fileContent, filePathForConsts, themeRoot) + prelude;
     } catch {}
   }
 

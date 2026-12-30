@@ -26,7 +26,7 @@ import {
 // Import newly refactored modular helpers
 import { processMarkup as processThemeMarkup } from './markup-processor.js';
 import { createIconRenderer } from './theme-icons.js';
-import { createImportedAssetReplacer } from './assets/imported-assets.js';
+import { createImportedAssetReplacer, resolveImportedAssetDefaults } from './assets/imported-assets.js';
 import { applyDeclaredDefaults } from './wordpress-conditions.js';
 import {
   buildStyleCss,
@@ -432,6 +432,7 @@ export async function generateTheme({
     outDir,
     assetFiles: packaged.assetFiles,
   });
+  resolveImportedAssetDefaults(schemas, replaceAssetPlaceholders.packagedPath);
 
   let hydrationManifestJson = '{}';
   let hydrationData = null;

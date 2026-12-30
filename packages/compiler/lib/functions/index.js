@@ -956,6 +956,9 @@ ${menuLocations.map((loc) => `        '${loc}' => __('${loc.charAt(0).toUpperCas
     const templateName = `page-${templateSlug}.php`;
     const fieldsPhpLines = [];
     for (const [key, field] of Object.entries(schema)) {
+      // Templates show a default photo while its field is empty. Saved into the page, its
+      // path would go stale when a later export renames the packaged file.
+      if (field?.type === 'image') continue;
       if (field && typeof field.default !== 'undefined') {
         let defaultValStr = '';
         if (typeof field.default === 'object') {
@@ -1382,6 +1385,34 @@ function forgewp_resolve_image_source($source, $size = 'full') {
 }
 
 /**
+ * The photo saved in a meta field: an attachment ID when it is in the Media Library,
+ * a URL otherwise, or '' when nothing usable is saved (the theme then shows its default).
+ */
+function forgewp_get_image_value($key, $post_id = null) {
+    if (!$post_id) {
+        $post_id = get_the_ID();
+    }
+    if (!$post_id) {
+        return '';
+    }
+
+    // ACF returns the schema default, a plain string, while the field is empty: only an
+    // ID or an array means that an editor chose a photo.
+    $val = function_exists('get_field') ? get_field($key, $post_id, false) : null;
+    if (!is_numeric($val) && !is_array($val)) {
+        $val = get_post_meta($post_id, $key, true);
+    }
+    if (is_array($val)) {
+        $id = isset($val['ID']) ? $val['ID'] : (isset($val['id']) ? $val['id'] : 0);
+        $val = $id ? $id : (isset($val['url']) ? $val['url'] : '');
+    }
+    if (is_numeric($val)) {
+        return wp_attachment_is_image((int) $val) ? (int) $val : '';
+    }
+    return is_string($val) ? trim($val) : '';
+}
+
+/**
  * Helper to fetch and format page/post meta fields, resolving ACF formatting and attachments.
  */
 function forgewp_get_meta_value($key, $default_val = '', $is_rich_text = false, $post_id = null, $escape = true) {
@@ -1759,7 +1790,9 @@ if (!function_exists('forgewp_register_decoupled_rest_bridge')) {
   backendPhp += '\n\n' + buildContentResourcesPhp(config.textDomain);
   backendPhp += '\n\n' + buildCommerceResourcesPhp();
   backendPhp += '\n\n' + buildSeoResourcePhp();
-  backendPhp += '\n\n' + buildEditablesResourcePhp(themeRoot ? scanForEditableSchemas(themeRoot) : {});
+  backendPhp += '\n\n' + buildEditablesResourcePhp(
+    Object.keys(schemas).length > 0 || !themeRoot ? schemas : scanForEditableSchemas(themeRoot),
+  );
   backendPhp += '\n\n' + buildPhaseCResourcesPhp(config, themeRoot, Object.keys(menus || {}).filter((k) => !k.startsWith('_')), i18nKeys);
   backendPhp += '\n\n' + buildThemeStatePhp(resolveDeclaredThemeMods(config, themeRoot));
   backendPhp += '\n\n' + buildSiteSettingsResourcePhp(wpOptions, resolveDeclaredThemeMods(config, themeRoot));
