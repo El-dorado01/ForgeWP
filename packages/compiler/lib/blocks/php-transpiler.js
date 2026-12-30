@@ -1,12 +1,14 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import {
+  findComponentImport,
   findHtmlTagEnd,
   isForgeWpLinkTag,
   resolveIconToSvgHtml,
   WP_LINK_ONLY_PROPS,
 } from './shared-utils.js';
 import { readBlockSource } from './imported-images.js';
+import { bindNestedComponent, createNestedLocals, loopNamesOf } from './nested-scope.js';
 import { tryParseSource, traverse, markLegacyFallback } from './ast-parser.js';
 
 /**
@@ -805,6 +807,71 @@ export function translateTemplateLiteral(jsExpr) {
   return result;
 }
 
+/**
+ * `label + '!'` as a template literal, which becomes PHP's `.`. PHP's `+` only adds numbers, and
+ * stops the page with an error for text.
+ */
+function translateStringConcatenation(expr) {
+  if (!expr.includes('+') || !/['"`]/.test(expr)) return expr;
+  const ast = tryParseSource(`(${expr})`);
+  if (!ast) return expr;
+  const source = (node) => expr.slice(node.start - 1, node.end - 1);
+  const operandsOf = (node) =>
+    node.type === 'BinaryExpression' && node.operator === '+'
+      ? [...operandsOf(node.left), ...operandsOf(node.right)]
+      : [node];
+  const edits = [];
+  traverse(ast, {
+    BinaryExpression(path) {
+      if (path.node.operator !== '+') return;
+      const operands = operandsOf(path.node);
+      if (!operands.some(({ type }) => type === 'StringLiteral' || type === 'TemplateLiteral')) return;
+      const parts = operands.map((node) =>
+        node.type === 'StringLiteral'
+          ? node.value.replace(/[\\`$]/g, '\\$&')
+          : node.type === 'TemplateLiteral'
+            ? source(node).slice(1, -1)
+            : `\${${translateStringConcatenation(source(node))}}`,
+      );
+      edits.push({ start: path.node.start - 1, end: path.node.end - 1, text: `\`${parts.join('')}\`` });
+      path.skip();
+    },
+  });
+  return edits
+    .sort((a, b) => b.start - a.start)
+    .reduce((text, edit) => text.slice(0, edit.start) + edit.text + text.slice(edit.end), expr);
+}
+
+/** Writes `cn('card', className, active && 'on')` as a template literal, since PHP has no `cn`. */
+function writeOutClassNames(jsx) {
+  const ast = /\b(?:cn|clsx|cx|classNames)\(/.test(jsx) ? tryParseSource(jsx) : null;
+  if (!ast) return jsx;
+  const source = ({ start, end }) => jsx.slice(start, end);
+  const edits = [];
+  traverse(ast, {
+    CallExpression(path) {
+      const { callee, arguments: args, start, end } = path.node;
+      if (callee.type !== 'Identifier' || !['cn', 'clsx', 'cx', 'classNames'].includes(callee.name)) return;
+      if (args.some(({ type }) => ['ObjectExpression', 'ArrayExpression', 'SpreadElement'].includes(type))) return;
+      const parts = args.flatMap((arg) => {
+        if (arg.type === 'StringLiteral') return arg.value.replace(/[\\`$]/g, '\\$&') || [];
+        if (arg.type === 'NullLiteral' || arg.type === 'BooleanLiteral') return [];
+        if (arg.type === 'Identifier' && arg.name === 'undefined') return [];
+        if (arg.type === 'TemplateLiteral') return source(arg).slice(1, -1);
+        if (arg.type === 'LogicalExpression' && arg.operator === '&&') {
+          return `\${${source(arg.left)} ? ${source(arg.right)} : ''}`;
+        }
+        return `\${${source(arg)}}`;
+      });
+      edits.push({ start, end, text: `\`${parts.join(' ')}\`` });
+      path.skip();
+    },
+  });
+  return edits
+    .sort((a, b) => b.start - a.start)
+    .reduce((text, edit) => text.slice(0, edit.start) + edit.text + text.slice(edit.end), jsx);
+}
+
 function phpStringLiteral(value) {
   return `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }
@@ -979,6 +1046,8 @@ export function translateJsExpressionToPhp(
   let cleanedExpr = wpHookResult.expression
     .replace(/\?\./g, '.')
     .replace(/\bresolveWpAsset\s*\(/g, 'forgewp_resolve_image_source(');
+
+  cleanedExpr = translateStringConcatenation(cleanedExpr);
 
   // Must run before every other pass below — they aren't backtick-aware and
   // would otherwise mangle a template literal's text/interpolation syntax.
@@ -1377,13 +1446,9 @@ export function resolveImportedComponentJsx(
   callSiteAttrsStr = '',
   callSiteChildrenStr = '',
 ) {
-  const importRegex = new RegExp(
-    `import\\s+(?:\\{\\s*${compName}\\s*\\}|${compName})\\s+from\\s+["']([^"']+)["']`,
-  );
-  const match = sourceCode.match(importRegex);
+  const importPath = findComponentImport(sourceCode, compName);
   let finalPath = '';
-  if (match) {
-    const importPath = match[1];
+  if (importPath) {
     let resolvedPath = '';
     if (importPath.startsWith('@/')) {
       resolvedPath = path.resolve(
@@ -1798,14 +1863,19 @@ function expandNestedTagsAstPass(
   themeRoot,
   _depth,
   mode,
+  locals,
+  outerLoopNames,
 ) {
   const ast = tryParseSource(jsxText);
   if (!ast) return null;
 
   const splices = [];
-  const walk = (node) => {
+  const walk = (node, loopNames) => {
     if (!node || typeof node !== 'object' || typeof node.type !== 'string')
       return;
+    if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
+      loopNames = new Set([...loopNames, ...loopNamesOf(node.params)]);
+    }
     if (node.type === 'JSXElement') {
       const name =
         node.openingElement.name.type === 'JSXIdentifier'
@@ -1832,13 +1902,19 @@ function expandNestedTagsAstPass(
           callSiteChildrenStr,
         );
         if (resolved) {
+          const boundJsx =
+            mode === 'php'
+              ? bindNestedComponent(resolved, name, node, jsxText, { themeRoot, locals, loopNames })
+              : resolved.jsx;
           const compJsx = expandNestedComponentTags(
-            resolved.jsx,
+            boundJsx,
             resolved.sourceCode,
             resolved.sourceFilePath,
             themeRoot,
             _depth + 1,
             mode,
+            locals,
+            loopNames,
           );
           splices.push({ start: node.start, end: node.end, text: compJsx });
           return; // replaced wholesale — don't descend into the old children
@@ -1850,14 +1926,14 @@ function expandNestedTagsAstPass(
       const val = node[key];
       if (Array.isArray(val)) {
         for (const item of val) {
-          if (item && typeof item.type === 'string') walk(item);
+          if (item && typeof item.type === 'string') walk(item, loopNames);
         }
       } else if (val && typeof val.type === 'string') {
-        walk(val);
+        walk(val, loopNames);
       }
     }
   };
-  walk(ast.program);
+  walk(ast.program, outerLoopNames);
 
   if (splices.length === 0) return jsxText;
   splices.sort((a, b) => b.start - a.start); // splice right-to-left, offsets stay valid
@@ -1875,6 +1951,8 @@ export function expandNestedComponentTags(
   themeRoot,
   _depth = 0,
   mode = 'editor',
+  locals = createNestedLocals(),
+  loopNames = new Set(),
 ) {
   if (_depth > 10) return jsx; // guard against pathological/circular import chains
   let output = jsx;
@@ -1886,6 +1964,8 @@ export function expandNestedComponentTags(
       themeRoot,
       _depth,
       mode,
+      locals,
+      loopNames,
     );
     if (expanded === null) {
       // Unparseable (PHP island boundary spliced in on an earlier pass, or
@@ -3495,7 +3575,8 @@ export function transpileStaticArrayObjectMap(
  * — see index.js's call site) or if emission hits an unexpected shape it
  * has no safe fallback for.
  */
-export function generatePhpMarkupFromJsx(jsxCode, blockSettings, context) {
+export function generatePhpMarkupFromJsx(jsx, blockSettings, context) {
+  const jsxCode = writeOutClassNames(jsx);
   const ast = tryParseSource(jsxCode);
   const body = ast && ast.program.body;
   if (!(body && body.length === 1 && body[0].type === 'ExpressionStatement'))

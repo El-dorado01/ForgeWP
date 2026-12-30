@@ -201,7 +201,7 @@ function buildIconMapInjections(sourceCode, iifeBody) {
  * Resolve `import { defaults } from '…'` / `import { defaults as X }` to plain objects.
  * @returns {Record<string, Record<string, unknown>>} local binding name → defaults bag
  */
-function resolveImportedDefaults(sourceCode, filePath, themeRoot) {
+export function resolveImportedDefaults(sourceCode, filePath, themeRoot) {
   // import { editable as frontPageEditable, defaults } from '…'
   // import { defaults as heroDefaults } from '…'
   const importRe =

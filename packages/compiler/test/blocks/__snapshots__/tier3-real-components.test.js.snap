@@ -903,8 +903,7 @@ $rows = $attributes['values'] ?? array();
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full min-w-0 <?php echo esc_attr( forgewp_padding_classes($attributes ?? array()) ); ?>">
       <?php foreach (($attributes['rows'] ?? $rows ?? array()) as $row): ?>
 <div class="bg-white rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
-          <div class="<?php echo esc_attr( 'w-10 h-10 rounded-xl flex items-center justify-center mb-3 ' .
-              (trim(preg_replace('/\\bborder[^\\s]*/', '', $row['color'])) ?:
+          <div class="<?php echo esc_attr( 'w-10 h-10 rounded-xl flex items-center justify-center mb-3 ' . (trim(preg_replace('/\\bborder[^\\s]*/', '', $row['color'])) ?:
                 'text-primary bg-primary/10') ); ?>">
             <?php forgewp_render_theme_icon( ($row['icon'] ?: 'award'), "w-5 h-5", "lucide" ); ?>
           </div>

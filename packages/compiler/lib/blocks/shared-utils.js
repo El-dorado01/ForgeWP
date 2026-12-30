@@ -299,3 +299,12 @@ export function isForgeWpLinkTag(tagName, importMap) {
     (tagName === 'Link' && importMap?.Link === '@forgewp/react')
   );
 }
+
+/** The file that `import Hero from '…'` or `import { Card, Hero } from '…'` takes a component from. */
+export function findComponentImport(sourceCode, name) {
+  const named = `\\{(?:[^{}]*,)?\\s*${name}\\s*(?:,[^{}]*)?\\}`;
+  const match = sourceCode.match(
+    new RegExp(`import\\s+(?:${name}(?:\\s*,\\s*\\{[^{}]*\\})?|(?:[\\w$]+\\s*,\\s*)?${named})\\s+from\\s+["']([^"']+)["']`),
+  );
+  return match ? match[1] : null;
+}

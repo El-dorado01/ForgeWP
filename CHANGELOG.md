@@ -19,6 +19,10 @@ and a new, empty **Unreleased** section starts above it.
 - **`<img src={useWpMeta('photo', hero)} />` works too**, with an imported image or a path from `public/`.
 - **An editable schema can use an imported image as a default.** `image({ default: hero })` made the export skip the
   whole schema, so none of its fields showed in WordPress.
+- **Components inside a block's markup keep their data on the page.** In `<div><Card title={heading}>…</Card></div>`,
+  the component's props, children and variables, such as `const title = useWpMeta(…)`, printed empty in `render.php`.
+  Components from an import with several names, such as `import { Card, CardTitle } from '…'`, lost their markup, and
+  `cn(…)` gave an empty class. Text joined with `+` also stopped the page with a PHP error.
 - **Imported images work in Gutenberg blocks.** `import hero from '../assets/hero.jpg'` had no value in a block, so
   `src={hero}`, `src={attributes.photo || hero}` and `default: hero` came out broken. A plain `<img>` in a block now
   also resolves theme paths and photos from the Media Library, in the editor and on the page.
