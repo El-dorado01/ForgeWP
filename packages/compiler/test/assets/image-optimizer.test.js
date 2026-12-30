@@ -138,6 +138,24 @@ describe('Image Optimizer — Sharp Integration', () => {
     expect(run2.variants.length).toBe(run1.variants.length);
   });
 
+  it('writes the variants again when the export folder has changed', async () => {
+    const cacheDir = path.join(tmpDir, 'cache-moved');
+    const oldDir = path.join(tmpDir, 'out', 'old-theme', 'assets', 'images');
+    const newDir = path.join(tmpDir, 'out', 'new-theme', 'assets', 'images');
+    const source = path.join(tmpDir, 'moved.png');
+    await sharp({ create: { width: 900, height: 600, channels: 3, background: '#3366cc' } })
+      .png()
+      .toFile(source);
+
+    await optimizeImageFile(source, { outputDir: oldDir, cacheDir });
+    const second = await optimizeImageFile(source, { outputDir: newDir, cacheDir });
+
+    expect(second.cached).toBe(false);
+    for (const variant of second.variants) {
+      expect(fs.existsSync(path.join(newDir, variant.filename))).toBe(true);
+    }
+  });
+
   it('runs asset pipeline over an AssetGraph and populates node metadata', async () => {
     const graph = new AssetGraph(tmpDir);
     graph.addAsset({

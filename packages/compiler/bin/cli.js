@@ -28,6 +28,7 @@ const subcommands = {
   'make:shell': path.join(__dirname, 'make-shell.js'),
   'make:post-type': path.join(__dirname, 'make-post-type.js'),
   'make:single': path.join(__dirname, 'make-single.js'),
+  'make:archive': path.join(__dirname, 'make-archive.js'),
   'make:loop': path.join(__dirname, 'make-loop.js'),
   'make:page': path.join(__dirname, 'make-page.js'),
   'make:island': path.join(__dirname, 'make-island.js'),
@@ -85,6 +86,8 @@ if (!targetScript) {
     targetScript = subcommands['make:post-type'];
   } else if (command === 'make-single' || command === 'single') {
     targetScript = subcommands['make:single'];
+  } else if (command === 'make-archive' || command === 'archive') {
+    targetScript = subcommands['make:archive'];
   } else if (
     command === 'make-loop' ||
     command === 'loop' ||
@@ -174,6 +177,7 @@ function printHelp() {
       ['make:loop <Name>', 'Post-type loop feed component'],
       ['make:post-type <slug>', 'Custom post type with mock data and a single page (--no-single to skip)'],
       ['make:single <post-type>', 'Page for one post of an existing custom post type'],
+      ['make:archive <post-type>', 'Page that lists the posts of an existing custom post type'],
       ['make:editable <Name>', 'Editable content schema (cms/editables/)'],
       ['make:form <Name>', 'Native form plus starter component'],
       ['make:mail <name>', 'Plain-text email template (cms/mail/)'],

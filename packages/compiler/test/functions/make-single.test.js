@@ -135,6 +135,57 @@ describe('single pages in React/Vite projects', () => {
     expect(read('src/app/routes.tsx')).toBe(routes);
   });
 
+  it('make:archive creates the list once, with a preview route at the WordPress address', () => {
+    write('wp.config.ts', CONFIG(`postTypes: { project: { labels: { plural: 'Our work' }, rewrite: { slug: 'projects' } } },`));
+    const run = forgewp('make:archive', 'project');
+    expect(run.status, run.output).toBe(0);
+    expect(run.output).toContain('http://localhost:5173/projects');
+
+    const page = read('src/app/cpts/archive-project.tsx');
+    expect(() => parseSource(page)).not.toThrow();
+    expect(page).toContain('export default function ArchiveProject()');
+    expect(page).toContain('>Our work</h1>');
+    expect(page).toContain('<WpQueryLoop postType="project">');
+
+    const routes = read('src/app/routes.tsx');
+    expect(() => parseSource(routes)).not.toThrow();
+    expect(routes).toContain('import ArchiveProject from "./cpts/archive-project";');
+    expect(routes).toContain('import { Route, Switch } from "@forgewp/react";');
+    expect(routes).toContain('component={withLayout(ArchiveProject)}');
+    expect(routes.indexOf('path="/projects"')).toBeLessThan(routes.indexOf('Fallback route'));
+
+    write('src/app/cpts/archive-project.tsx', '// mine\n');
+    expect(forgewp('make:archive', 'project').output).toContain('Kept existing archive page');
+    expect(read('src/app/cpts/archive-project.tsx')).toBe('// mine\n');
+    expect(read('src/app/routes.tsx')).toBe(routes);
+  });
+
+  it('make:archive keeps a preview route that is already there', () => {
+    const routes = ROUTES.replace('{/* Fallback', '<Route path="/project" component={withLayout(HomePage)} />\n      {/* Fallback');
+    write('src/app/routes.tsx', routes);
+    expect(forgewp('make:archive', 'project').output).toContain('Kept existing list route');
+    expect(read('src/app/routes.tsx')).toBe(routes);
+  });
+
+  it('make:archive works next to make:single, in either order', () => {
+    expect(forgewp('make:archive', 'project').status).toBe(0);
+    expect(forgewp('make:single', 'project').status).toBe(0);
+    const routes = read('src/app/routes.tsx');
+    expect(() => parseSource(routes)).not.toThrow();
+    expect(routes).toContain('path="/project"');
+    expect(routes).toContain('path="/project/:id"');
+  });
+
+  it('make:archive refuses a type WordPress gives no list address, and unknown or built-in types', () => {
+    expect(forgewp('make:archive', 'projects').output).toContain('Did you mean pnpm forgewp make:archive project?');
+    expect(forgewp('make:archive', 'post').status).toBe(1);
+    write('wp.config.ts', CONFIG(`postTypes: { project: { hasArchive: false } },`));
+    const run = forgewp('make:archive', 'project');
+    expect(run.status).toBe(1);
+    expect(run.output).toContain('hasArchive');
+    expect(existsSync(file('src/app/cpts/archive-project.tsx'))).toBe(false);
+  });
+
   it('make:single recognises a single template kept in src/app/pages', () => {
     write('src/app/pages/ProjectView.tsx', "export const pageConfig = { postType: 'project' };\nexport function ProjectView() { return null; }\n");
     expect(forgewp('make:single', 'project').output).toContain('Kept existing single page  src/app/pages/ProjectView.tsx');
@@ -276,6 +327,18 @@ describe('single pages in Next.js projects', () => {
     expect(findUnmatchedPostTypeTemplates(root, { frameworkAdapter: 'nextjs', postTypes: { project: {} } })).toEqual([]);
 
     expect(forgewp('make:single', 'project').output).toContain('Kept existing single page');
+  });
+
+  it('make:archive creates <base>/page.tsx, next to the single page', () => {
+    const run = forgewp('make:archive', 'project');
+    expect(run.status, run.output).toBe(0);
+    const page = read('src/app/work/projects/page.tsx');
+    expect(() => parseSource(page)).not.toThrow();
+    expect(page).toContain("forgewpTemplate = { kind: 'archive', postType: 'project' }");
+    expect(page).toContain("wpClient.getPosts('project', { basePath: '/work/projects' })");
+    expect(run.output).toContain('http://localhost:3000/work/projects');
+    expect(forgewp('make:archive', 'project').output).toContain('Kept existing archive page');
+    expect(findUnmatchedPostTypeTemplates(root, { frameworkAdapter: 'nextjs', postTypes: { project: {} } })).toEqual([]);
   });
 
   it('names the post type when the folder would resolve to another one', () => {

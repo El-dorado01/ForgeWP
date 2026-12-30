@@ -10,6 +10,26 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-30: compiler 0.6.26, create-forgewp 0.6.25 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.25 → **0.6.26** |
+| `create-forgewp` | 0.6.24 → **0.6.25** |
+
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
+### Improvements
+
+- **`make:archive <post-type>` creates the list page of a custom post type** (`@forgewp/compiler`). In React/Vite it
+  writes `src/app/cpts/archive-<type>.tsx` and a preview route at the type's WordPress address. In Next.js it writes
+  `src/app/<base>/page.tsx`. It never overwrites a page.
+
+### Fixes
+
+- **Photos survive a renamed theme or a copied project** (`@forgewp/compiler`). The image cache could point at files in
+  the old export folder, so the new theme ZIP had links to responsive photos that weren't in it.
+
 ## 2026-12-30: compiler 0.6.25, react 0.6.14, create-forgewp 0.6.24 patch
 
 | Package | Version |
