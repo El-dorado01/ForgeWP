@@ -6,7 +6,7 @@
  *
  * Public API surface (intentionally minimal):
  *
- *   Components:    WpQueryLoop, WpMenu, WpShortcode, WpFormFields,
+ *   Components:    WpQueryLoop, WpMenu, WpPagination, WpShortcode, WpFormFields,
  *                  WpFormSubmitButton
  *   Hooks:         useWpTitle, useWpContent, useWpExcerpt, useWpPermalink,
  *                  useWpDate, useWpAuthor, useWpFeaturedImage, useWpCustomField
@@ -20,6 +20,8 @@ export { WpQueryLoop } from './components/WpQueryLoop';
 export type { WpQueryLoopProps } from './components/WpQueryLoop';
 
 export { WpMenu } from './components/WpMenu';
+export { WpPagination } from './components/WpPagination';
+export type { WpPaginationProps } from './components/WpPagination';
 export type { WpMenuProps } from './components/WpMenu';
 
 export { WpShortcode } from './components/WpShortcode';

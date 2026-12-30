@@ -29,8 +29,16 @@ export function effectiveCptRouting(config, postTypes) {
   });
 }
 
+const normalize = (value) => String(value).replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/');
+
+/** Paths where WordPress lists a custom post type, such as `projects`. */
+export function cptArchivePaths(config, postTypes) {
+  return effectiveCptRouting(config, postTypes)
+    .filter(({ hasArchive, rewrite }) => hasArchive && rewrite !== false)
+    .map(({ rewrite }) => normalize(rewrite.slug));
+}
+
 export function collectCptRouteDiagnostics(config, postTypes, pages = []) {
-  const normalize = (value) => String(value).replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/');
   const pagePaths = new Set(pages.map((page) => normalize(page.slug)).filter(Boolean));
   const diagnostics = [];
   for (const rule of effectiveCptRouting(config, postTypes)) {

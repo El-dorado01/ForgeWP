@@ -2,6 +2,7 @@ import { markInteractiveLoops } from './interactive-loops.js';
 import { processR2NativeMarkers } from './r2-native-markers.js';
 import { compileConditionMarkers } from './wordpress-conditions.js';
 import { compileMenuMarkers } from './wordpress-menus.js';
+import { compilePaginationMarkers } from './wordpress-pagination.js';
 /**
  * Process markup: fix nav links, replace ForgeWP dynamic template tags with PHP equivalents, etc.
  *
@@ -119,7 +120,8 @@ export function processMarkup(
 
   processed = processed.replace(
     /__FORGEWP_THE_ARCHIVE_TITLE__/g,
-    '<?php the_archive_title(); ?>',
+    // "Archives" is all WordPress has for the Posts page, so use that page's own title.
+    '<?php if ( is_home() && ! is_front_page() ) { single_post_title(); } else { the_archive_title(); } ?>',
   );
 
   processed = processed.replace(
@@ -256,6 +258,9 @@ export function processMarkup(
 
   // ── <WpMenu> → the menu assigned in WordPress ──
   processed = compileMenuMarkers(processed);
+
+  // ── <WpPagination> → previous and next page of the main query ──
+  processed = compilePaginationMarkers(processed);
 
   // ── Dynamic Custom Menus ──
   processed = processed.replace(

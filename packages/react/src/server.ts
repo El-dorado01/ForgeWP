@@ -14,6 +14,7 @@
 import React from 'react';
 import { isStaticImage, withImageMarker } from './editable-schema.js';
 import { renderImage, type WpImageProps } from './components/image-markup.js';
+import { paginationMarkup, type WpPaginationProps } from './components/pagination-markup.js';
 import { renderRepeaterMarkup } from './components/repeater-markup.js';
 import {
   ForgeWpRuntimeError,
@@ -3832,6 +3833,8 @@ export function WpServerRepeater<T extends Record<string, any>>({
 // as Vite React apps. `WpServer*` names remain exported for backwards compatibility.
 export const WpQueryLoop = WpServerLoop;
 export const WpMenu = WpServerMenu;
+export const WpPagination = (props: WpPaginationProps): React.ReactElement =>
+  paginationMarkup(props, isNativeWordPressExport());
 export const WpImage = WpServerImage;
 export const WpRepeater = WpServerRepeater;
 export const WpPostTerms = WpServerPostTerms;
@@ -3843,6 +3846,7 @@ export const WpAuthGate = WpServerAuthGate;
 export type {
   WpServerLoopProps as WpQueryLoopProps,
   WpServerMenuProps as WpMenuProps,
+  WpPaginationProps,
   WpImageProps,
   WpServerRepeaterProps as WpRepeaterProps,
   WpServerPostTermsProps as WpPostTermsProps,

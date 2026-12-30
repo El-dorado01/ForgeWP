@@ -10,6 +10,32 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-30: compiler 0.6.25, react 0.6.14, create-forgewp 0.6.24 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.24 → **0.6.25** |
+| `@forgewp/react` | 0.6.13 → **0.6.14** |
+| `create-forgewp` | 0.6.23 → **0.6.24** |
+
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
+### Improvements
+
+- **`<WpPagination />` links to newer and older posts** (`@forgewp/react`, `@forgewp/compiler`). Archive templates had no
+  way to reach page 2. Place it next to the first `<WpQueryLoop>`. WordPress prints each link only when that page exists.
+
+### Fixes
+
+- **The Posts page uses your archive design** (`@forgewp/compiler`). The page chosen as "Posts page" in Settings → Reading
+  now shows `src/app/archive.tsx`. Before, it fell back to `index.php`, a plain list without a design. `useWpArchiveTitle()`
+  prints that page's title there instead of "Archives".
+- **A route that previews a post type's list is not exported as a page** (`@forgewp/compiler`). With
+  `archive-project.tsx`, a `/projects` route or menu link no longer adds a second "Projects" page in WordPress or a
+  "Potential route collision" warning. Pages created by earlier exports stay until you delete them.
+- **Deleted templates leave the theme** (`@forgewp/compiler`). After you removed `404.tsx`, `archive.tsx`, `single.tsx`,
+  or an `archive-<type>` or `taxonomy-<name>` file, the next export still contained its old design.
+
 ## 2026-12-30: compiler 0.6.24, react 0.6.13, create-forgewp 0.6.23 patch
 
 | Package | Version |

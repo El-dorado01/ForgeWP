@@ -19,6 +19,7 @@ import {
 import { visibleFirstPaintProps } from './hydration/enter-hidden-initial.js';
 import { layoutOwnsDocument, resolveFrontPageLayout } from './route-layout.js';
 import { collectStaticRouteDefinitions } from './collect-static-routes.js';
+import { cptArchivePaths } from './functions/cpt-routing.js';
 import { loadMenusData } from './functions/load-menus.js';
 import { loadMockData } from './functions/seed-mock-data.js';
 import { loadProductsData } from './functions/seed-products.js';
@@ -854,8 +855,8 @@ if (existsSync(outDir)) {
   const existingFiles = readdirSync(outDir);
   for (const f of existingFiles) {
     if (
-      (f.startsWith('template-') || f.startsWith('single-')) &&
-      f.endsWith('.html')
+      // Pages of templates that may have been deleted since the last export.
+      /^(?:template-.+|(?:single|archive|taxonomy)(?:-.+)?|404(?:-head)?)\.html$/.test(f)
     ) {
       try {
         unlinkSync(path.join(outDir, f));
@@ -1148,6 +1149,12 @@ if (existsSync(routesFile)) {
           staticRouteSlugs.add(raw);
         }
       }
+      // `/projects` previews archive-project.tsx here. WordPress opens that template at the
+      // same address by itself, so the route is not a page of its own.
+      const archiveTypes = templateDiscovery.roots
+        .map((file: string) => /^archive-(.+)\.[jt]sx$/.exec(path.basename(file))?.[1])
+        .filter((type?: string): type is string => Boolean(type));
+      for (const archivePath of cptArchivePaths(themeConfig, archiveTypes)) staticRouteSlugs.delete(archivePath);
 
       for (const slug of staticRouteSlugs) {
         const templateSlug = slug.replace(/\//g, '-');
