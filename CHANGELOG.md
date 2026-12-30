@@ -10,6 +10,26 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-30: compiler 0.6.23, react 0.6.12, create-forgewp 0.6.22 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.22 → **0.6.23** |
+| `@forgewp/react` | 0.6.11 → **0.6.12** |
+| `create-forgewp` | 0.6.21 → **0.6.22** |
+
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
+### Improvements
+
+- **`make:editable` understands the name you give it.** `HomePage`, `Home` and `Index` now create the homepage's
+  fields, like `FrontPage`. Other names match your page with or without "Page", so `About` and `AboutPage` both work
+  for `About.tsx`. The command says which file the fields belong to and prints an import path that works there.
+  `make:section --page` accepts the same names.
+- **A name that matches no page is no longer silent.** `make:editable` still creates the file, but says that the page
+  doesn't exist yet and how to create it. `forgewp export` and `forgewp doctor` list field files that match no page,
+  whose fields WordPress never shows.
+
 ### Fixes
 
 - **Photos that come from WordPress show in `<WpImage>`** (`@forgewp/compiler`). `<WpImage src={useWpMeta('photo', hero)} />`

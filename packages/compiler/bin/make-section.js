@@ -3,6 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createUi } from '../lib/terminal-ui.js';
+import { resolveEditableTarget } from '../lib/editable-targets.js';
+import { loadConfig } from '../lib/load-config.js';
 import { getProjectExtensions, writeScaffoldFile } from '../lib/project-language.js';
 
 const ui = createUi();
@@ -96,7 +98,6 @@ const componentName = toPascalCase(rawName);
 const slug =
   toKebabCase(componentName.replace(/Section$/, '')) ||
   toKebabCase(componentName);
-const pageSlug = toKebabCase(getOption('page', 'front-page'));
 const fields = parseFields();
 const withBlock = args.includes('--block') || args.includes('--block=true');
 
@@ -106,6 +107,16 @@ if (fields.length === 0) {
 }
 
 const { scriptExt, jsxExt } = getProjectExtensions(projectRoot);
+// --page=home and --page=HomePage mean front-page, as in make:editable. An
+// existing schema keeps its name.
+let pageSlug = toKebabCase(getOption('page', 'front-page'));
+if (!existsSync(path.join(projectRoot, 'cms', 'editables', `${pageSlug}${scriptExt}`))) {
+  let config = {};
+  try {
+    config = (await loadConfig(projectRoot)) || {};
+  } catch {}
+  pageSlug = resolveEditableTarget(projectRoot, pageSlug, config).slug;
+}
 const schemaDir = path.join(projectRoot, 'cms', 'editables', 'sections');
 const componentDir = path.join(projectRoot, 'src', 'components');
 const schemaFile = path.join(schemaDir, `${slug}${scriptExt}`);

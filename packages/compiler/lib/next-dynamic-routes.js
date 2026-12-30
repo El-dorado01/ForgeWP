@@ -110,6 +110,29 @@ export function resolvePostTypeForBase(baseSegment, postTypes = {}, explicitPost
 }
 
 /**
+ * Static App Router pages with their URL segments; route groups such as
+ * `(marketing)` are left out, as they are in the URL.
+ * @param {string} themeRoot
+ * @returns {{ file: string, segments: string[] }[]}
+ */
+export function listNextPageRoutes(themeRoot) {
+  const root = path.resolve(themeRoot);
+  const appDir = resolveAppDir(root);
+  if (!appDir) return [];
+  return walkAppDir(appDir.abs, root)
+    .filter(({ rel }) => PAGE_FILE_RE.test(path.basename(rel)))
+    .map(({ rel }) => ({
+      file: rel,
+      segments: path.posix
+        .dirname(rel)
+        .slice(appDir.rel.length + 1)
+        .split('/')
+        .filter((segment) => segment && !/^\(.+\)$/.test(segment)),
+    }))
+    .filter(({ segments }) => !segments.some((segment) => /^\[.+\]$/.test(segment)));
+}
+
+/**
  * Inspect Next.js App Router source files (`src/app/` or `app/`) to discover
  * dynamic single routes (`<base>/[param]/page.tsx`) and paired/explicit archive
  * routes (`<base>/page.tsx`) that map to WordPress `single.php` / `single-<cpt>.php`

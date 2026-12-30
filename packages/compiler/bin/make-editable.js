@@ -6,6 +6,8 @@ import { createUi } from '../lib/terminal-ui.js';
 
 import readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
+import { editableSlug, editableTargets, resolveEditableTarget } from "../lib/editable-targets.js";
+import { loadConfig } from "../lib/load-config.js";
 import { getProjectExtensions } from "../lib/project-language.js";
 
 const ui = createUi();
@@ -25,45 +27,52 @@ if (nameIndex !== -1 && args[nameIndex + 1]) {
   }
 }
 
-// Only ask when someone is at the keyboard; otherwise fall through to the missing-name error.
-if (!rawName && process.stdin.isTTY) {
-  const rl = readline.createInterface({ input, output });
-  try {
-    const answer = await rl.question(`  ${c.orange(ui.symbols.active)} Schema name ${c.dim("(e.g. AboutPage)")}: `);
-    rawName = answer.trim();
-  } catch (err) {}
-  rl.close();
-}
-
-if (!rawName) {
-  console.error(ui.errorBlock("Missing schema name.", `Example: ${ui.command("pnpm forgewp make:editable AboutPage")}`));
-  process.exit(1);
-}
-
-// kebab-case slug, matching the cms/editables/<slug>.ts convention
-// (front-page.ts, hotels-page.ts, …)
-const slug = rawName
-  .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-  .replace(/[\s_]+/g, "-")
-  .toLowerCase()
-  .replace(/[^a-z0-9-]/g, "");
-
-if (!slug) {
-  console.error(ui.errorBlock("Invalid schema name.", "Use letters, numbers, dashes and underscores."));
-  process.exit(1);
-}
-
-const readableTitle = slug
-  .split("-")
-  .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-  .join(" ");
-
 const projectRoot = process.cwd();
 
 if (!existsSync(path.join(projectRoot, "src"))) {
   console.error(ui.errorBlock("No src/ folder here.", "Run this from your theme project root."));
   process.exit(1);
 }
+
+let config = {};
+try {
+  config = (await loadConfig(projectRoot)) || {};
+} catch {
+  // Without a readable config, names are still matched against the pages.
+}
+
+if (!rawName) {
+  const pages = editableTargets(projectRoot, config).filter(({ file }) => file).map(({ name }) => name);
+  // Only ask when someone is at the keyboard; otherwise show the missing-name error.
+  if (process.stdin.isTTY) {
+    console.log(ui.detail(`Your pages: ${pages.join(", ")}`));
+    const rl = readline.createInterface({ input, output });
+    try {
+      const answer = await rl.question(`  ${c.orange(ui.symbols.active)} Which page is it for? ${c.dim("(FrontPage is your homepage)")}: `);
+      rawName = answer.trim();
+    } catch (err) {}
+    rl.close();
+  }
+  if (!rawName) {
+    console.error(ui.errorBlock("Missing page name.", `Example: ${ui.command("pnpm forgewp make:editable FrontPage")}`, `Your pages: ${pages.join(", ")}`));
+    process.exit(1);
+  }
+}
+
+if (!editableSlug(rawName)) {
+  console.error(ui.errorBlock("Invalid page name.", "Use letters, numbers, dashes and underscores."));
+  process.exit(1);
+}
+
+// The file's name decides which page gets the fields, so use the page's own name
+// (HomePage -> front-page, AboutPage -> about for About.tsx).
+const { slug, requested, target, suggestion } = resolveEditableTarget(projectRoot, rawName, config);
+const renamed = slug !== requested;
+
+const readableTitle = slug
+  .split("-")
+  .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+  .join(" ");
 
 // Parse --fields=name:type,name2:type2 (type defaults to "text" when omitted)
 const VALID_TYPES = ["text", "richText", "image", "boolean", "repeater", "color", "url", "select", "number", "icon"];
@@ -102,7 +111,7 @@ if (!existsSync(editablesDir)) {
 
 const targetFile = path.join(editablesDir, `${slug}${scriptExt}`);
 if (existsSync(targetFile)) {
-  console.error(ui.errorBlock(`Already exists: cms/editables/${slug}${scriptExt}`, "Choose a different name, or edit the existing schema."));
+  console.error(ui.errorBlock(`Already exists: cms/editables/${slug}${scriptExt}`, target ? `It holds the fields for ${target.file || target.name}. Add your new fields to that file.` : "Choose a different name, or edit the existing schema."));
   process.exit(1);
 }
 
@@ -142,7 +151,7 @@ const schemaTemplate = `/**
  * ${readableTitle} — single editable contract.
  *
  * Source of truth for:
- *  - ACF field group (page-${slug}.php)
+ *  - ACF field group (${target?.file || target?.name || `page-${slug}.php`})
  *  - useWpMeta defaults on this template's section components
  *
  * Read a field with useWpMeta('key', defaults.key), or share a subset with
@@ -165,6 +174,26 @@ export const defaults = getEditableDefaults(editable);
 writeFileSync(targetFile, schemaTemplate, "utf8");
 
 console.log(`\n${ui.created("editable schema", slug, `cms/editables/${slug}${scriptExt}`)}`);
-console.log(ui.detail("Use it in a page or section component:"));
-console.log(`      ${ui.command(`import { editable, defaults } from '../../cms/editables/${slug}';`)}`);
+if (target) {
+  const label = target.file || `every ${target.slug.replace(/^single-/, "")}`;
+  if (target.slug === "front-page" && renamed) {
+    console.log(ui.detail(`WordPress calls the homepage "front page", so "${rawName}" became ${slug}.`));
+  } else if (renamed) {
+    console.log(ui.detail(`"${rawName}" became ${slug}, to match your page's name.`));
+  }
+  console.log(ui.detail(`These fields belong to ${label}.`));
+} else {
+  const pageName = requested.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("");
+  console.log(ui.warn(`You have no page called ${pageName} yet, so WordPress has nowhere to show these fields.`));
+  if (suggestion) console.log(ui.detail(`Did you mean ${suggestion.name}?`));
+  console.log(ui.detail(`For a new page:      ${ui.command(`pnpm forgewp make:page ${pageName}`)}`));
+  if (/landing|welcome|start|main|root/.test(requested)) {
+    console.log(ui.detail(`For your homepage:   delete this file and run ${ui.command("pnpm forgewp make:editable FrontPage")}`));
+  }
+}
+
+const importFrom = path.dirname(target?.file || "src/app/pages/page.tsx");
+const importPath = path.relative(importFrom, `cms/editables/${slug}`).replaceAll("\\", "/");
+console.log(ui.detail(target?.file ? `Use it in ${target.file}:` : "Use it in a page:"));
+console.log(`      ${ui.command(`import { defaults } from '${importPath}';`)}`);
 console.log(`      ${ui.command(`const ${fieldsList[0].name} = useWpMeta('${fieldsList[0].name}', defaults.${fieldsList[0].name});`)}\n`);
