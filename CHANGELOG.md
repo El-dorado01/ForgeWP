@@ -10,6 +10,16 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-30: compiler 0.6.24, react 0.6.13, create-forgewp 0.6.23 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.23 → **0.6.24** |
+| `@forgewp/react` | 0.6.12 → **0.6.13** |
+| `create-forgewp` | 0.6.22 → **0.6.23** |
+
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
 ### Fixes
 
 - **`style: 'shadcn'` in `wp.config.ts` rounds the corners** (`@forgewp/compiler`, `@forgewp/react`). `<PresetsStyle />`
