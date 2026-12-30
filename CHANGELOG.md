@@ -19,6 +19,10 @@ and a new, empty **Unreleased** section starts above it.
 - **`<img src={useWpMeta('photo', hero)} />` works too**, with an imported image or a path from `public/`.
 - **An editable schema can use an imported image as a default.** `image({ default: hero })` made the export skip the
   whole schema, so none of its fields showed in WordPress.
+- **Imported images work in Gutenberg blocks.** `import hero from '../assets/hero.jpg'` had no value in a block, so
+  `src={hero}`, `src={attributes.photo || hero}` and `default: hero` came out broken. A plain `<img>` in a block now
+  also resolves theme paths and photos from the Media Library, in the editor and on the page.
+- **A photo picked in a section block reaches the page field it shares.** ACF saved `0` instead of the photo.
 - **Default photos are no longer saved into pages.** The path went stale when a later export renamed the file.
 
 ## 2026-12-29: compiler 0.6.22, create-forgewp 0.6.21 patch

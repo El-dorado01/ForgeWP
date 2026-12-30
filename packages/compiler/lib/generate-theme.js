@@ -1102,6 +1102,7 @@ export async function generateTheme({
     strict: !!strict,
     cssFile: assets?.cssFile,
     textDomain: config.textDomain,
+    packagedPath: replaceAssetPlaceholders.packagedPath,
   });
 
   const iconRegistryJson = JSON.stringify(buildEditorIconRegistry());
@@ -1116,7 +1117,7 @@ const ServerSideRender = wp.serverSideRender?.default || wp.serverSideRender;
 function forgeWpResolveEditorImage(source) {
   if (source && typeof source === 'object') source = source.url || source.src || '';
   if (typeof source !== 'string' || !source || source.startsWith('//') || /^(?:[a-z]+:|data:|blob:)/i.test(source)) return source;
-  if (source.charAt(0) === '/') {
+  if (source.charAt(0) === '/' && source.indexOf('/wp-content/') !== 0) {
     const themeUri = window.forgeWpEditorConfig && window.forgeWpEditorConfig.themeUri;
     return themeUri ? themeUri.replace(/\\/$/, '') + source : source;
   }

@@ -57,8 +57,8 @@ import { markLegacyFallback, traverse, tryParseSource } from './ast-parser.js';
 import {
   isComponentInteractive,
   isComponentEditorUnsafe,
-  readComponentSource,
 } from '../hydration/is-interactive.js';
+import { readBlockSource, withImportedImages } from './imported-images.js';
 import { splitInteractiveIslands } from '../hydration/island-split.js';
 
 export { scanAndGenerateBlocks, warmupIconCache, flushEditableIssues };
@@ -413,10 +413,17 @@ export function resolveBlockTextDomain(themeRoot, configured) {
  *
  * @param {string} themeRoot
  * @param {string} outDir
- * @param {{ strict?: boolean }} [options] strict: fail export on from/pick issues
+ * @param {{ strict?: boolean, packagedPath?: (srcPath: string) => string }} [options]
+ *   strict: fail export on from/pick issues; packagedPath: where an imported file was packaged
  * @returns {string[]} Compiled block slugs
  */
 export function compileBlocks(themeRoot, outDir, options = {}) {
+  return withImportedImages(themeRoot, options.packagedPath, () =>
+    compileThemeBlocks(themeRoot, outDir, options),
+  );
+}
+
+function compileThemeBlocks(themeRoot, outDir, options) {
   // Auto-split components that mix static/attribute-driven content with
   // genuine interactivity into a static shell + extracted islands, BEFORE
   // anything below reads component source — readComponentSource (used by
@@ -487,7 +494,7 @@ export function compileBlocks(themeRoot, outDir, options = {}) {
       if (blockFile && !processedSlugs.has(blockSlug)) {
         processedSlugs.add(blockSlug);
         try {
-          const code = readComponentSource(blockFile);
+          const code = readBlockSource(blockFile);
 
           const importMap = {};
           const importRx =
@@ -607,7 +614,7 @@ export function compileBlocks(themeRoot, outDir, options = {}) {
             for (const ext of extensions) {
               const p = path.resolve(path.dirname(blockFile), importPath + ext);
               if (existsSync(p)) {
-                const compCode = readComponentSource(p);
+                const compCode = readBlockSource(p);
                 resolvedComponentSource = compCode;
                 resolvedComponentSourcePath = p;
                 if (!editableSchema) {
@@ -883,7 +890,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
 
                 if (finalPath && existsSync(finalPath)) {
                   try {
-                    const compContent = readComponentSource(finalPath);
+                    const compContent = readBlockSource(finalPath);
                     const funcIndex = compContent.indexOf(
                       `function ${compName}`,
                     );

@@ -103,7 +103,10 @@ export function pruneOptimizedOriginals(themeRoot, outDir, assetGraph) {
   for (const file of listFiles(outDir)) {
     if (candidates.has(file)) continue;
     if (!TEXT_EXTENSIONS.has(path.extname(file).toLowerCase()) || IGNORED_FILES.has(path.basename(file))) continue;
-    const text = readFileSync(file, 'utf8');
+    // The editable schemas, with their default photos, are base64 in the generated PHP.
+    const text = readFileSync(file, 'utf8').replace(/base64_decode\('([^']+)'\)/g, (_match, data) =>
+      Buffer.from(data, 'base64').toString('utf8'),
+    );
     for (const name of names) {
       if (!referenced.has(name) && (text.includes(name) || text.includes(encodeURIComponent(name)))) referenced.add(name);
     }

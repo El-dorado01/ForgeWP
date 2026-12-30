@@ -6,7 +6,7 @@ import {
   resolveIconToSvgHtml,
   WP_LINK_ONLY_PROPS,
 } from './shared-utils.js';
-import { readComponentSource } from '../hydration/is-interactive.js';
+import { readBlockSource } from './imported-images.js';
 import { tryParseSource, traverse, markLegacyFallback } from './ast-parser.js';
 
 /**
@@ -1423,10 +1423,10 @@ export function resolveImportedComponentJsx(
   if (!finalPath) return null;
 
   try {
-    // readComponentSource (not raw readFileSync): the nested component may
+    // readBlockSource (not raw readFileSync): the nested component may
     // itself have been auto-split, in which case its rewritten shell — not
     // the dev's original file content — is the real source of truth.
-    const compContent = readComponentSource(finalPath);
+    const compContent = readBlockSource(finalPath);
     const componentSource =
       finalPath === sourceFilePath
         ? findSameFileComponentSource(compName, compContent)
@@ -4730,12 +4730,21 @@ function emitPhpGenericElement(
   }
 
   const styleAttr = findPhpAttr(attrs, 'style');
+  // A theme path or a Media Library value needs its URL, as in <WpImage>.
+  const srcAttr = tagName === 'img' ? findPhpAttr(attrs, 'src') : null;
+  const resolvesSrc =
+    Boolean(srcAttr?.valueNode) &&
+    (srcAttr.valueNode.type !== 'StringLiteral' || /^\/(?!\/)/.test(srcAttr.valueNode.value));
   let attrsPhp = emitPhpAttrsExcluding(
     attrs,
     code,
     context,
-    new Set(['dangerouslySetInnerHTML', 'style']),
+    new Set(['dangerouslySetInnerHTML', 'style', ...(resolvesSrc ? ['src'] : [])]),
   );
+  if (resolvesSrc) {
+    const srcExpr = phpAttributeExpression(attrs, 'src', code, context, "''");
+    attrsPhp = ` src="<?php echo esc_url( forgewp_resolve_image_source( ${srcExpr} ) ); ?>"${attrsPhp}`;
+  }
   const classAttr = findPhpAttr(attrs, 'className');
   if (classAttr) {
     attrsPhp =

@@ -727,6 +727,10 @@ FORGEWP_DUAL_HOST
         return;
     }
     $write_meta = static function( $post_id, $meta_key, $val ): void {
+        // A block keeps a photo as { id, url, alt }; a photo field holds the attachment ID.
+        if ( is_array( $val ) && isset( $val['url'] ) ) {
+            $val = ! empty( $val['id'] ) ? (int) $val['id'] : $val['url'];
+        }
         // Prefer ACF so field formatting / reference keys stay consistent.
         if ( function_exists( 'update_field' ) ) {
             // update_field returns false on missing field definition; fall through.
@@ -1377,6 +1381,10 @@ function forgewp_resolve_image_source($source, $size = 'full') {
         return '';
     }
     if (preg_match('#^(?:https?:)?//#i', $source) || preg_match('#^(?:data|blob):#i', $source)) {
+        return $source;
+    }
+    // Already a path on the site, such as an uploaded file, not one in the theme.
+    if (strpos($source, '/wp-content/') === 0) {
         return $source;
     }
 
