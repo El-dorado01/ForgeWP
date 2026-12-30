@@ -222,9 +222,9 @@ describe('R4 (seo) & R5 (editables) contracts, runtime, and helpers (§13–§14
       hero_intro: '<p>Built in 2021.</p>\n',
       show_team: true,
       founded_year: 2021,
-      hero_image: { id: 88, url: 'https://wp.example.com/studio.jpg', alt: 'Studio' },
+      hero_image: { id: 88, url: 'https://wp.example.com/studio.jpg', alt: 'Studio', src: 'https://wp.example.com/studio.jpg' },
       team_members: [
-        { name: 'Ada Lovelace', avatar: { url: 'https://wp.example.com/ada.jpg', alt: '' } },
+        { name: 'Ada Lovelace', avatar: { url: 'https://wp.example.com/ada.jpg', alt: '', src: 'https://wp.example.com/ada.jpg' } },
       ],
     });
 

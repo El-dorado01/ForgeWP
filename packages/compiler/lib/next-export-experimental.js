@@ -256,10 +256,9 @@ export function rewriteNextMediaUrlsInMarkup(markup) {
   if (!markup || typeof markup !== 'object') return markup;
 
   const rewriteHtml = (html) => {
-    if (typeof html !== 'string' || !html.includes('/_next/static/media/')) {
-      return html;
-    }
-    return html.replace(
+    if (typeof html !== 'string') return html;
+    // An imported image that is a field's default is URL-encoded inside the field's marker.
+    return html.replace(/%2F(?:_|%5F)next%2Fstatic%2Fmedia%2F/gi, '%2Fassets%2Fmedia%2F').replace(
       /\/_next\/static\/media\/([^"'\s<>?#]+)([^"'\s<>]*)/gi,
       (_match, rawFile, suffix) => {
         const filename = path.posix.basename(rawFile);

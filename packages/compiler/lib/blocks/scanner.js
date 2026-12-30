@@ -7,7 +7,7 @@ import {
   rmSync,
 } from 'node:fs';
 import path from 'node:path';
-import { readComponentSource } from '../hydration/is-interactive.js';
+import { readBlockSource, withImportedImages } from './imported-images.js';
 import { tryParseSource, traverse, markLegacyFallback } from './ast-parser.js';
 
 /**
@@ -238,6 +238,10 @@ export function normalizeEditableSlug(slug) {
  *   - flush: run flushEditableIssues at end (default true). Set false when compileBlocks will flush later.
  */
 export function scanAndGenerateBlocks(themeRoot, options = {}) {
+  return withImportedImages(themeRoot, undefined, () => generateBlocks(themeRoot, options));
+}
+
+function generateBlocks(themeRoot, options) {
   const { strict = false, resetIssues = true, flush = true } = options;
   if (resetIssues) resetEditableIssues();
 
@@ -285,7 +289,7 @@ export function scanAndGenerateBlocks(themeRoot, options = {}) {
 
   for (const file of files) {
     try {
-      const content = readComponentSource(file);
+      const content = readBlockSource(file);
       if (!content.includes('@forgewp-block')) continue;
 
       // Match each JSDoc that contains @forgewp-block *inside that same comment*.
@@ -908,7 +912,7 @@ export function loadPageEditableSchema(themeRoot, fromSlug, meta = {}) {
   ].flatMap((dir) => ['.ts', '.tsx', '.js', '.jsx'].map((ext) => path.join(dir, `${slug}${ext}`)));
   for (const p of candidates) {
     if (!existsSync(p)) continue;
-    const code = readFileSync(p, 'utf8');
+    const code = readBlockSource(p);
     const schema = parseDefineEditable(code);
     if (schema) return schema;
   }
@@ -961,7 +965,7 @@ export function resolveComponentEditableSchema(code, filePath, themeRoot) {
   if (exportMatch) {
     const resolved = resolveModulePath(path.dirname(filePath), exportMatch[1]);
     if (resolved) {
-      const editableCode = readFileSync(resolved, 'utf8');
+      const editableCode = readBlockSource(resolved);
       return resolveComponentEditableSchema(editableCode, resolved, themeRoot);
     }
   }
@@ -1246,7 +1250,7 @@ export function parsePickEditableExpression(
     return null;
   }
 
-  const schemaCode = readFileSync(schemaPath, 'utf8');
+  const schemaCode = readBlockSource(schemaPath);
   let schema = parseDefineEditable(schemaCode);
   if (!schema && schemaCode.includes('pageEditableSections')) {
     schema = parseComposedPageEditableSchema(schemaCode, schemaPath);
@@ -1295,7 +1299,7 @@ function parseComposedPageEditableSchema(code, pagePath) {
     const sectionPath = candidates.find((candidate) => existsSync(candidate));
     if (!sectionPath) continue;
     const sectionSchema = parseDefineEditable(
-      readFileSync(sectionPath, 'utf8'),
+      readBlockSource(sectionPath),
     );
     if (!sectionSchema) continue;
 

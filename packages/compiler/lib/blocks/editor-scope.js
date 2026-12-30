@@ -9,8 +9,9 @@
  * pass as Function parameters — a second line of defense if string injection
  * is missing or stripped.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
+import { readBlockSource } from "./imported-images.js";
 import { parseDefineEditable } from "./scanner.js";
 import { stripTypeScriptSyntax } from "./source-sanitize.js";
 
@@ -200,7 +201,7 @@ function buildIconMapInjections(sourceCode, iifeBody) {
  * Resolve `import { defaults } from '…'` / `import { defaults as X }` to plain objects.
  * @returns {Record<string, Record<string, unknown>>} local binding name → defaults bag
  */
-function resolveImportedDefaults(sourceCode, filePath, themeRoot) {
+export function resolveImportedDefaults(sourceCode, filePath, themeRoot) {
   // import { editable as frontPageEditable, defaults } from '…'
   // import { defaults as heroDefaults } from '…'
   const importRe =
@@ -225,7 +226,7 @@ function resolveImportedDefaults(sourceCode, filePath, themeRoot) {
     const resolved = resolveModuleFile(path.dirname(filePath), im[2], themeRoot);
     if (!resolved) continue;
 
-    const schemaCode = readFileSync(resolved, "utf8");
+    const schemaCode = readBlockSource(resolved);
     const schema = parseDefineEditable(schemaCode);
     if (!schema) continue;
 
@@ -325,7 +326,7 @@ function resolveImportedHelpers(sourceCode, filePath, iifeBody, scope) {
     /** @type {Record<string, unknown>} */
     let modLiterals = {};
     if (resolved) {
-      modCode = stripTypeScriptSyntax(readFileSync(resolved, "utf8"));
+      modCode = stripTypeScriptSyntax(readBlockSource(resolved));
       modObjects = extractModuleLevelObjectConsts(modCode);
       modLiterals = extractModuleLevelLiterals(modCode);
     }

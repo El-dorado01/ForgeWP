@@ -16,6 +16,17 @@
 
 const VALID_REDIRECT_STATUSES = new Set([301, 302, 307, 308]);
 
+/** The `images.remotePatterns` entry for a site's address, or null without a valid one. */
+function toRemotePattern(siteUrl) {
+  try {
+    const { protocol, hostname, port } = new URL(String(siteUrl || '').trim());
+    if (!/^https?:$/.test(protocol)) return null;
+    return { protocol: protocol.slice(0, -1), hostname, port, pathname: '/**' };
+  } catch {
+    return null;
+  }
+}
+
 function normalizeRedirectPath(raw) {
   const clean = String(raw).split(/[?#]/)[0].replace(/\/+$/, '');
   return clean === '' ? '/' : clean;
@@ -346,8 +357,9 @@ export function withForgeWP(nextConfig = {}, options = {}) {
   const autoHydrateTrigger = typeof options.autoHydrate === 'object' && options.autoHydrate?.defaultTrigger
     ? options.autoHydrate.defaultTrigger
     : 'visible';
+  // Next.js refuses its image optimizer with `output: 'export'`, in `next dev` too.
   const shouldSetUnoptimizedImages = !isDecoupled &&
-    nativeExport &&
+    (nextConfig.output ?? 'export') === 'export' &&
     nextConfig.images?.unoptimized === undefined &&
     !nextConfig.images?.loader;
   const existingTurbopack = nextConfig.turbopack && typeof nextConfig.turbopack === 'object'
@@ -408,6 +420,9 @@ export function withForgeWP(nextConfig = {}, options = {}) {
     typeof serverWpUrl === 'string' &&
     serverWpUrl.trim() !== '' &&
     !(typeof explicitPublicWpUrl === 'string' && explicitPublicWpUrl.trim() !== '');
+  // In decoupled mode the photos picked in WordPress come from its address, which next/image
+  // only loads when the config names it.
+  const wpPhotoPattern = isDecoupled ? toRemotePattern(serverWpUrl) : null;
   const hasExplicitRedirects = options.redirects !== undefined;
   const configuredRedirects = Array.isArray(options.redirects)
     ? options.redirects
@@ -425,6 +440,14 @@ export function withForgeWP(nextConfig = {}, options = {}) {
       : { output: 'export' }),
     ...(shouldSetUnoptimizedImages
       ? { images: { ...(nextConfig.images || {}), unoptimized: true } }
+      : {}),
+    ...(wpPhotoPattern
+      ? {
+        images: {
+          ...(nextConfig.images || {}),
+          remotePatterns: [...(nextConfig.images?.remotePatterns || []), wpPhotoPattern],
+        },
+      }
       : {}),
     ...(shouldExposeWpUrlToClient
       ? {

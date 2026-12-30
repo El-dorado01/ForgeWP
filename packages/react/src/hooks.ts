@@ -1,3 +1,4 @@
+import { isStaticImage, withImageMarker } from './editable-schema.js';
 import { fetchLiveQuery, mapLivePost } from './live-query.js';
 import { getLoopKey, getPrintedLoop, type LoopQuery } from './loop-data.js';
 import {
@@ -46,11 +47,14 @@ import {
   type TermResource,
 } from './runtime/index.js';
 
+/**
+ * True while an export turns components into a WordPress theme: the Vite React render
+ * (`window._forgeWpCompileTime`), or the Next.js native export, where client components are
+ * prerendered in Node with `FORGEWP_NATIVE_EXPORT=1`.
+ */
 export function isForgeWpCompileTime(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    (window as any)._forgeWpCompileTime === true
-  );
+  if (typeof window !== 'undefined') return (window as any)._forgeWpCompileTime === true;
+  return (globalThis as any).process?.env?.FORGEWP_NATIVE_EXPORT === '1';
 }
 
 /**
@@ -61,18 +65,6 @@ export function isForgeWpCompileTime(): boolean {
 function encodeCompileTimeDefault(value: unknown): string {
   const str = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
   return encodeURIComponent(str).replace(/_/g, '%5F');
-}
-
-/**
- * True during a translation compile pass: the Vite React render
- * (`window._forgeWpCompileTime`) or the Next.js native WordPress export, where
- * client components are prerendered in Node with `FORGEWP_NATIVE_EXPORT=1`
- * (GAP-016). Only i18n uses the env check; the other hooks keep their behaviour.
- */
-function isI18nCompilePass(): boolean {
-  if (isForgeWpCompileTime()) return true;
-  const proc = (globalThis as any).process;
-  return typeof window === 'undefined' && proc?.env?.FORGEWP_NATIVE_EXPORT === '1';
 }
 
 /**
@@ -1535,7 +1527,7 @@ export function useWpQuery(args: WpQueryArgs = {}): WpQueryResults {
   );
   // Exported themes print the loading state, then fetch the posts in the browser.
   const [loading, setLoading] = useState(
-    () => !initialState && (isI18nCompilePass() || isWordPress()),
+    () => !initialState && (isForgeWpCompileTime() || isWordPress()),
   );
   const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(paged);
@@ -2031,6 +2023,31 @@ export function resolveDualHost<T>(prop: T | undefined | null, meta: T): T {
 }
 
 /**
+ * WordPress sends a photo field as `{ id, url, alt, … }`. A field whose default is a path gives
+ * the photo's URL instead, as in the exported PHP, so `<img src={photo}>` works after hydration
+ * too. The same goes for the photos in a list's rows.
+ */
+export function matchImageShape<T>(value: unknown, defaultValue: T): T {
+  if (Array.isArray(value) && Array.isArray(defaultValue)) {
+    const row = defaultValue[0];
+    return value.map((item) => matchImageShape(item, row)) as unknown as T;
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value as T;
+  const url = (value as { url?: unknown }).url;
+  if (typeof url === 'string') {
+    if (typeof defaultValue === 'string') return url as unknown as T;
+    // An image imported in Next.js, which is read by its `src`.
+    if (isStaticImage(defaultValue)) {
+      return { ...value, src: url } as unknown as T;
+    }
+  }
+  if (!defaultValue || typeof defaultValue !== 'object') return value as T;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, matchImageShape(item, (defaultValue as Record<string, unknown>)[key])]),
+  ) as T;
+}
+
+/**
  * Isomorphic hook to read a dynamic structured editable field value.
  * In local dev (Vite): resolves the value from WpPostContext / cms/mock-data.json.
  * In production: the compiler replaces this with direct WordPress/ACF metadata calls.
@@ -2047,17 +2064,22 @@ export function useWpMeta<T>(key: string, defaultValue: T): T {
     if (Array.isArray(defaultValue)) {
       return defaultValue.map((item, index) => {
         if (item && typeof item === 'object') {
-          const tokenItem: Record<string, string> = {};
+          const tokenItem: Record<string, unknown> = {};
           for (const prop in item) {
-            tokenItem[prop] =
-              `__FORGEWP_META_${key}_${index}_${prop}_DEFAULT_${encodeCompileTimeDefault((item as any)[prop])}__`;
+            tokenItem[prop] = withImageMarker(
+              (value) => `__FORGEWP_META_${key}_${index}_${prop}_DEFAULT_${encodeCompileTimeDefault(value)}__`,
+              (item as any)[prop],
+            );
           }
           return tokenItem;
         }
         return `__FORGEWP_META_${key}_${index}_DEFAULT_${encodeCompileTimeDefault(item)}__`;
       }) as unknown as T;
     }
-    return `__FORGEWP_META_${key}_DEFAULT_${encodeCompileTimeDefault(defaultValue)}__` as unknown as T;
+    return withImageMarker(
+      (value) => `__FORGEWP_META_${key}_DEFAULT_${encodeCompileTimeDefault(value)}__`,
+      defaultValue,
+    ) as T;
   }
   const blockAttrs = useContext(WpBlockContext) as any;
   if (
@@ -2065,7 +2087,7 @@ export function useWpMeta<T>(key: string, defaultValue: T): T {
     typeof blockAttrs[key] !== 'undefined' &&
     !isEmptyMetaValue(blockAttrs[key])
   ) {
-    return blockAttrs[key] as T;
+    return matchImageShape(blockAttrs[key], defaultValue);
   }
   try {
     const editables = getForgeWpRuntime().peek('editables');
@@ -2076,7 +2098,7 @@ export function useWpMeta<T>(key: string, defaultValue: T): T {
       typeof editables.fields[key] !== 'undefined' &&
       !isEmptyMetaValue(editables.fields[key])
     ) {
-      return editables.fields[key] as T;
+      return matchImageShape(editables.fields[key], defaultValue);
     }
   } catch {
     // Ignore when runtime is unconfigured
@@ -2085,7 +2107,7 @@ export function useWpMeta<T>(key: string, defaultValue: T): T {
   if (post?.customFields && typeof post.customFields[key] !== 'undefined') {
     const val = post.customFields[key];
     if (!isEmptyMetaValue(val)) {
-      return val as T;
+      return matchImageShape(val, defaultValue);
     }
   }
   return defaultValue;
@@ -2656,7 +2678,7 @@ function resolveI18nState(
       ? win._forgeWpMockTranslations
       : null);
 
-  if (!explicitLocale && isProductionRuntime() && !isI18nCompilePass()) {
+  if (!explicitLocale && isProductionRuntime() && !isForgeWpCompileTime()) {
     throw new ForgeWpRuntimeError(
       'FORGEWP_LOCALE_UNCONFIGURED',
       'ForgeWP i18n locale is unconfigured in production. ' +
@@ -2750,7 +2772,7 @@ export function useWpI18n(options: UseWpI18nOptions = {}) {
 
   const getTranslatedText = useCallback(
     (text: string) => {
-      if (isI18nCompilePass()) {
+      if (isForgeWpCompileTime()) {
         return text ? `__FORGEWP_I18N_${text}__` : '';
       }
 

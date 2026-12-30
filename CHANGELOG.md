@@ -10,6 +10,52 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Fixes
+
+- **Photos that come from WordPress show in `<WpImage>`** (`@forgewp/compiler`). `<WpImage src={useWpMeta('photo', hero)} />`
+  exported a broken image, and so did a `src` or `alt` from any other WordPress hook, such as `alt={useWpTitle()}`. The
+  page now shows the default photo, with its WebP sizes, until an editor picks one. The picked photo comes from the
+  Media Library with its own sizes. If that photo is deleted, the default shows again.
+- **`<img src={useWpMeta('photo', hero)} />` works too**, with an imported image or a path from `public/`.
+- **An editable schema can use an imported image as a default.** `image({ default: hero })` made the export skip the
+  whole schema, so none of its fields showed in WordPress.
+- **Components inside a block's markup keep their data on the page.** In `<div><Card title={heading}>…</Card></div>`,
+  the component's props, children and variables, such as `const title = useWpMeta(…)`, printed empty in `render.php`.
+  Components from an import with several names, such as `import { Card, CardTitle } from '…'`, lost their markup, and
+  `cn(…)` gave an empty class. Text joined with `+` also stopped the page with a PHP error.
+- **Imported images work in Gutenberg blocks.** `import hero from '../assets/hero.jpg'` had no value in a block, so
+  `src={hero}`, `src={attributes.photo || hero}` and `default: hero` came out broken. A plain `<img>` in a block now
+  also resolves theme paths and photos from the Media Library, in the editor and on the page.
+- **A photo picked in a section block reaches the page field it shares.** ACF saved `0` instead of the photo.
+- **Default photos are no longer saved into pages.** The path went stale when a later export renamed the file. Default
+  photos in repeater rows, which are saved, now follow the renamed file.
+- **Block variables that came out empty now have their value**: hooks without a default (`useWpTitle()`), theme settings
+  (`useWpThemeMod`), comparisons (`count > 1`), class objects in `cn({ … })`, and components imported or exported under
+  another name. A nested component with variables of its own shows as on the page in the editor, also when a variable is
+  called `name` or `status`.
+- **`<WpImage>` keeps `style`, `title` and `data-*` attributes** in the export.
+- **"Coming next", 404 and other generated pages get all their styles.** Their Tailwind classes were missing from the CSS
+  unless the project used the same ones, so "Coming next" had no space at the top.
+- **Interactive components keep all their content** (`@forgewp/compiler`, `@forgewp/react`). When one was exported by name
+  from a file with another name, only its button was left after the page loaded. In the browser, a photo field now has the
+  shape of its default, so `<img src={useWpMeta('photo', '/a.jpg')} />` no longer turns into `[object Object]`, and
+  `<WpRepeater>` shows its rows.
+- **Repeater rows edited on the homepage show without ACF Pro.** The boxes saved, but the page kept the default rows.
+
+### Next.js
+
+- **`<WpImage>` and `<WpRepeater>` work in Server Components** (`@forgewp/react`), with fields from
+  `wpClient.getEditable()`.
+- **An imported image works as the default of a photo field**, in development, in decoupled mode and in the export. It
+  used to export as `[object Object]`. TypeScript accepts it too.
+- **WordPress hooks in client components are live in the export.** `useWpMeta()`, `useWpOption()` and others kept the
+  value from the build.
+- **`next/image` works in `next dev`**, which stopped with an error about `output: 'export'`. In decoupled mode it can load
+  photos from the site in `FORGEWP_WP_URL`.
+- **Interactive components can use imported images and `next/image`.** The export failed on them.
+- **Imported images get their WebP sizes** with the file names that Next.js 16 uses, and icons and image preloads in the
+  head point at the theme.
+
 ## 2026-12-29: compiler 0.6.22, create-forgewp 0.6.21 patch
 
 | Package | Version |

@@ -100,7 +100,8 @@ describe('translated WpImage alt text (GAP-013)', () => {
     const out = processMarkup(html, 'td');
     expect(out).toContain(`<img src="https://x.test/a.jpg" class="w-full" alt="<?php echo esc_html__('Baker\\'s chalet', 'td'); ?>" width="800"`);
     expect(out).toContain(`array( 'alt' => __('Room view', 'td'),`);
-    expect(out).toContain(`' alt="' . esc_attr( __('Hero', 'td') ) . '"'`);
+    expect(out).toContain(`array( 'alt' => __('Hero', 'td'),`);
+    expect(out).toContain(`alt="<?php echo esc_html__('Hero', 'td'); ?>"`);
     expect(out).not.toContain('__FORGEWP_I18N_');
     const lint = spawnSync('php', ['-l'], { input: out, encoding: 'utf8' });
     expect(lint.status, lint.stdout + lint.stderr).toBe(0);

@@ -25,7 +25,7 @@ function wp_kses_post($s) { return preg_replace('#<script.*?</script>#s', '', (s
 function get_post_type($id) { return $id == 88 ? 'attachment' : 'post'; }
 function wp_get_attachment_image_src($id, $size) { return array('https://wp.example.com/wp-content/uploads/a.jpg', 1600, 900); }
 function wp_get_attachment_image_srcset($id, $size) { return ''; }
-function get_post_meta($id, $k, $single) { return $k === '_wp_attachment_image_alt' ? 'Alt text' : ''; }
+function get_post_meta($id, $k, $single) { return $k === '_wp_attachment_image_alt' ? 'Alt text' : ($GLOBALS['meta'][$k] ?? ''); }
 function forgewp_resolve_image_source($v) { return strpos($v, '/assets/') === 0 ? 'https://wp.example.com/wp-content/themes/t' . $v : $v; }
 $GLOBALS['frontend'] = array();
 `;
@@ -147,6 +147,22 @@ echo json_encode(array(
     expect(r.imageDefault).toEqual({ id: 0, url: 'https://wp.example.com/wp-content/themes/t/assets/hero.jpg', alt: '' });
     expect(r.repeater).toEqual([{ name: 'Ada', photo: { id: 88, url: 'https://wp.example.com/wp-content/uploads/a.jpg', alt: 'Alt text', width: 1600, height: 900 } }]);
     expect(r.repeaterEmpty).toEqual([{ name: 'Default', photo: null }]);
+  });
+});
+
+describe('repeater rows edited one box at a time', () => {
+  const rows = (meta) =>
+    php(buildEditablesResourcePhp({}), `$GLOBALS['meta'] = json_decode('${JSON.stringify(meta)}', true);
+echo json_encode(forgewp_editables_field_raw(1, 'list', array('type' => 'repeater', 'fields' => array('name' => array(), 'pic' => array()), 'default' => array(array('name' => 'One', 'pic' => '/a.jpg'), array('name' => 'Two', 'pic' => '/b.jpg')))));`);
+
+  it.skipIf(!hasPhp)('shows them over the default rows when the row count was never saved', () => {
+    expect(rows({ list_1_pic: '88', list_2_name: 'Three' })).toEqual([
+      { name: 'One', pic: '/a.jpg' },
+      { name: 'Two', pic: '88' },
+      { name: 'Three' },
+    ]);
+    expect(rows({})).toBe('');
+    expect(rows({ list: '1', list_0_name: 'Only' })).toEqual([{ name: 'Only', pic: '' }]);
   });
 });
 

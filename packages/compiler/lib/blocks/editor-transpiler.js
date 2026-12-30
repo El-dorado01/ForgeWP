@@ -777,6 +777,7 @@ function generateFromRealJsxNode(node, code, blockSettings) {
   const formatPropKey = (k) =>
     /^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k);
 
+  if (hostTagName === 'img' && props.src) props.src = `forgeWpResolveEditorImage(${props.src})`;
   const propsStr = Object.keys(props).length > 0
     ? `{ ${Object.entries(props).map(([k, v]) => `${formatPropKey(k)}: ${v}`).join(', ')} }`
     : 'null';

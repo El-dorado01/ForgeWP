@@ -73,7 +73,9 @@ export function generateAcfFieldPhp(key, field, parentKey = '') {
                 'name' => '${key}',
                 'type' => '${acfType}',`;
 
-  if (field.default !== undefined) {
+  // ACF's image field holds an attachment ID. Given a path as its default, it would save that
+  // path with the page, and the path goes stale when an export renames the packaged file.
+  if (field.default !== undefined && acfType !== 'image') {
     if (typeof field.default === 'boolean') {
       php += `\n                'default_value' => ${field.default ? 1 : 0},`;
     } else if (typeof field.default === 'string') {
