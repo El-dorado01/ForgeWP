@@ -567,6 +567,14 @@ export interface ForgeWPFrameworkAdapter {
       config: Partial<ForgeWPThemeConfig>;
     },
   ): Promise<ForgeWPMakeSingleResult> | ForgeWPMakeSingleResult;
+  /** Create the page that lists a custom post type; an existing page is kept. */
+  onMakeArchive?(
+    themeRoot: string,
+    options: {
+      postType: string;
+      config: Partial<ForgeWPThemeConfig>;
+    },
+  ): Promise<ForgeWPMakeSingleResult> | ForgeWPMakeSingleResult;
   onSyncRoutes?(
     themeRoot: string,
     options: {

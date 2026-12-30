@@ -12,7 +12,7 @@ import { spawnAsync } from './spawn-async.js';
 import { createRequire } from 'node:module';
 import pc from 'picocolors';
 import { customPostTypeKeys, loadPostTypeSources } from './post-types.js';
-import { scaffoldReactSingle } from './post-type-single.js';
+import { scaffoldReactArchive, scaffoldReactSingle } from './post-type-single.js';
 import {
   scanForHydrationIslands,
   findComponentPath,
@@ -2068,6 +2068,11 @@ ${fieldMarkup}
 /** `make:single` and `make:post-type`: src/app/cpts/single-<type> plus its preview route. */
 export function onMakeSingle(themeRoot, { postType, samplePost }) {
   return scaffoldReactSingle(themeRoot, { postType, samplePost });
+}
+
+/** `make:archive`: src/app/cpts/archive-<type> plus its preview route. */
+export function onMakeArchive(themeRoot, { postType, config }) {
+  return scaffoldReactArchive(themeRoot, { postType, config });
 }
 
 export function onSyncRoutes(themeRoot, { routesToScaffold, isForce, pc }) {

@@ -20,7 +20,7 @@ import {
 import { discoverNextDynamicHierarchy, resolvePostTypeForBase } from './next-dynamic-routes.js';
 import { loadConfig } from './load-config.js';
 import { getProjectExtensions } from './project-language.js';
-import { postTypePascalCase } from './post-type-single.js';
+import { jsxText, postTypeBase, postTypePascalCase, postTypePluralLabel } from './post-type-single.js';
 
 const NEXT_CONFIG_CANDIDATES = [
   'next.config.ts',
@@ -659,7 +659,7 @@ export async function onMakeSingle(themeRoot, { postType, samplePost, config = {
   const existing = singleRoutes.find((route) => route.postType === postType);
   if (existing) return { status: 'exists', file: existing.file };
 
-  const base = postTypes[postType]?.rewrite?.slug?.replace(/^\/+|\/+$/g, '') || postType;
+  const base = postTypeBase(postType, config);
   const baseDir = path.join(appDir.abs, ...base.split('/'));
   // Next.js allows one dynamic folder per level, whatever its name.
   const dynamicDir = existsSync(baseDir) && readdirSync(baseDir).find((name) => name.startsWith('['));
@@ -707,6 +707,76 @@ export default async function Single${postTypePascalCase(postType)}Page(${propsS
     previewUrl: samplePost?.slug ? `http://localhost:3000/${base}/${samplePost.slug}` : null,
     // Local sample posts link to /<postType>s/ unless the query names the base.
     note: `To link to it from a list, use wpClient.getPosts('${postType}', { basePath: '/${base}' })`,
+  };
+}
+
+/**
+ * Scaffold the App Router page that lists a custom post type: `src/app/<base>/page.{tsx,jsx}`,
+ * exported as `archive-<postType>.php`.
+ */
+export async function onMakeArchive(themeRoot, { postType, config = {} }) {
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  const resolvedRoot = path.resolve(themeRoot);
+  const { jsxExt } = getProjectExtensions(resolvedRoot);
+  const appDir = resolveAppDir(resolvedRoot) || {
+    abs: path.join(resolvedRoot, 'src', 'app'),
+    rel: 'src/app',
+  };
+  const { singleRoutes, archiveRoutes } = discoverNextDynamicHierarchy(resolvedRoot, { postTypes: config.postTypes || {} });
+  const existing = archiveRoutes.find((route) => route.postType === postType);
+  if (existing) return { status: 'exists', file: existing.file };
+
+  // Next to the single page when there is one, so both share an address.
+  const single = singleRoutes.find((route) => route.postType === postType && route.basePath !== '/');
+  const base = single ? single.basePath.slice(1) : postTypeBase(postType, config);
+  const dir = single
+    ? path.dirname(path.dirname(path.join(resolvedRoot, single.file)))
+    : path.join(appDir.abs, ...base.split('/'));
+  const taken = ['.tsx', '.jsx', '.ts', '.js'].map((ext) => path.join(dir, `page${ext}`)).find((name) => existsSync(name));
+  if (taken) return { status: 'exists', file: path.relative(resolvedRoot, taken).replaceAll('\\', '/') };
+
+  const libDir = appDir.rel === 'src/app' ? 'src/lib' : 'lib';
+  if (!['.ts', '.js', '.mjs'].some((ext) => existsSync(path.join(resolvedRoot, libDir, `content${ext}`)))) {
+    throw new Error(`The page reads posts through wpClient in ${libDir}/content. Run "pnpm forgewp init" to create it.`);
+  }
+
+  const source = `import Link from 'next/link';
+import { WpQueryLoop } from '@forgewp/react';
+import { wpClient } from '@/lib/content';
+
+export const forgewpTemplate = { kind: 'archive', postType: '${postType}' };
+
+/** The list of all "${postType}" posts. Exports to archive-${postType}.php. */
+export default async function Archive${postTypePascalCase(postType)}Page() {
+  const posts = await wpClient.getPosts('${postType}', { basePath: '/${base}' });
+
+  return (
+    <main className="site-main">
+      <h1>${jsxText(postTypePluralLabel(postType, config))}</h1>
+      <WpQueryLoop
+        postType="${postType}"
+        posts={posts}
+        renderItem={(post) => (
+          <article key={post.id}>
+            <h2>
+              <Link href={post.permalink}>{post.title}</Link>
+            </h2>
+            <p>{post.excerpt}</p>
+          </article>
+        )}
+      />
+    </main>
+  );
+}
+`;
+
+  const target = path.join(dir, `page${jsxExt}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(target, source, 'utf8');
+  return {
+    status: 'created',
+    file: path.relative(resolvedRoot, target).replaceAll('\\', '/'),
+    previewUrl: `http://localhost:3000/${base}`,
   };
 }
 
