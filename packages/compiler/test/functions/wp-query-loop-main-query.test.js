@@ -73,7 +73,7 @@ export default function Archive() {
 });
 
 describe('useWpArchiveTitle', () => {
-  it('is public, shows the fallback in dev and exports as the_archive_title()', () => {
+  it('is public, shows the fallback in dev and exports as the_archive_title(), or the page title on the Posts page', () => {
     const indexSrc = fs.readFileSync(
       path.resolve(import.meta.dirname, '../../../react/src/index.ts'),
       'utf8',
@@ -84,7 +84,7 @@ describe('useWpArchiveTitle', () => {
     globalThis.window._forgeWpCompileTime = true;
     const token = useWpArchiveTitle();
     expect(processMarkup(`<h1>${token}</h1>`, 'acme')).toBe(
-      '<h1><?php the_archive_title(); ?></h1>',
+      '<h1><?php if ( is_home() && ! is_front_page() ) { single_post_title(); } else { the_archive_title(); } ?></h1>',
     );
   });
 });

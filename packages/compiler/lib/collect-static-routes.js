@@ -145,6 +145,8 @@ export function collectStaticRouteDefinitions(routesSource = '') {
 }
 
 /**
+ * `existingSlugs` are paths WordPress already answers: compiled pages, the Posts page and
+ * custom post type archives.
  * @param {{ menus?: Record<string, any>, routesSource?: string, existingSlugs?: string[] }} opts
  * @returns {Array<{ slug: string, title: string, description?: string, template: string }>}
  */

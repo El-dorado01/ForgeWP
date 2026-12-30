@@ -48,7 +48,9 @@ import {
 import { collectFallbackPageRoutes } from './collect-static-routes.js';
 import { collectPageTemplateRoutes } from './collect-page-template-routes.js';
 import { buildFunctionsPhpParts } from './functions/index.js';
+import { cptArchivePaths } from './functions/cpt-routing.js';
 import { discoverNextDynamicHierarchy } from './next-dynamic-routes.js';
+import { customPostTypeKeys, loadPostTypeSources } from './post-types.js';
 import { buildThemeCompanionLoaderPhp, writeCompanionPlugin } from './companion-plugin.js';
 import {
   buildComposerVendor,
@@ -298,6 +300,8 @@ export async function generateTheme({
       ...pagesToAutoCreate.map((p) => p.slug),
       // The posts list page is provisioned as the Posts page, never a placeholder.
       ...(postsRouting?.archivePath ? [postsRouting.archivePath.replace(/^\/+|\/+$/g, '')] : []),
+      // WordPress shows a post type's list at its archive path, so a page there never opens.
+      ...cptArchivePaths(config, customPostTypeKeys(loadPostTypeSources(themeRoot, config))),
     ],
   });
   for (const page of fallbackPages) {
@@ -2437,11 +2441,12 @@ get_footer();
     }
   }
 
-  // WordPress renders the Posts page with home.php (not archive.php).
-  if (postsRouting?.archivePath && existsSync(path.join(outDir, 'archive.php'))) {
+  // WordPress renders the Posts page with home.php (not archive.php), and falls back to
+  // index.php, which has no list design. So the archive design is used there too.
+  if (postsRouting?.archivePath || archiveHtml) {
     writeFileSync(
       path.join(outDir, 'home.php'),
-      `<?php\n/**\n * Posts page (${postsRouting.archivePath}) — same markup as archive.php.\n *\n * @package ${config.textDomain}\n */\n\nrequire __DIR__ . '/archive.php';\n`,
+      `<?php\n/**\n * Posts page${postsRouting?.archivePath ? ` (${postsRouting.archivePath})` : ''} — same markup as archive.php.\n *\n * @package ${config.textDomain}\n */\n\nrequire __DIR__ . '/archive.php';\n`,
       'utf8',
     );
   }
