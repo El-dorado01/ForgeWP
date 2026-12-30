@@ -511,6 +511,8 @@ try {
     if (themeConfig.textDomain) {
       textDomain = themeConfig.textDomain;
     }
+    // Read by <PresetsStyle />.
+    (globalThis.window as any)._forgeWpThemeStyle = themeConfig.style;
   }
 } catch (e) {
   // fallback if import fails

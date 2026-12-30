@@ -1,4 +1,5 @@
 export interface PresetsStyleProps {
+  /** Overrides `style` from wp.config.ts. */
   style?: "forgewp" | "shadcn" | string;
   palette?: Array<{ slug: string; color: string; name?: string }>;
   fontSizes?: Array<{ slug: string; size: string; name?: string }>;
@@ -20,7 +21,10 @@ export function PresetsStyle(props: PresetsStyleProps = {}) {
     // @ts-ignore
     import.meta.env?.DEV === true;
 
-  const themeStyle = props.style || "forgewp";
+  // `style` from wp.config.ts, set by the dev runtime and by the export.
+  const configuredStyle =
+    typeof window !== "undefined" ? window._forgeWpThemeStyle : undefined;
+  const themeStyle = props.style || configuredStyle || "forgewp";
 
   // Production build: inject registry-aesthetic design properties
   if (!IS_DEV) {

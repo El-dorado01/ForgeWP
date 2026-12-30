@@ -10,6 +10,23 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-30: compiler 0.6.24, react 0.6.13, create-forgewp 0.6.23 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.23 → **0.6.24** |
+| `@forgewp/react` | 0.6.12 → **0.6.13** |
+| `create-forgewp` | 0.6.22 → **0.6.23** |
+
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
+### Fixes
+
+- **`style: 'shadcn'` in `wp.config.ts` rounds the corners** (`@forgewp/compiler`, `@forgewp/react`). `<PresetsStyle />`
+  ignored it, so `rounded-sm`, `rounded-md` and `rounded-lg` stayed square in development and in WordPress. Themes with
+  `style: 'shadcn'` now get 4, 6 and 8 px corners there. For square ones, set `style: 'forgewp'` or use
+  `<PresetsStyle style="forgewp" />`.
+
 ## 2026-12-30: compiler 0.6.23, react 0.6.12, create-forgewp 0.6.22 patch
 
 | Package | Version |

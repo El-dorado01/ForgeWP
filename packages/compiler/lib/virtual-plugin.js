@@ -28,10 +28,12 @@ export function forgewpVirtualPlugin(options = {}) {
   let formPreview = buildFormsPreviewData({});
   let authPreview = {};
   let devPresets = buildDevPresets({});
+  let themeStyle;
   async function refreshForms() {
     const config = findWpConfigPath(projectRoot) ? await loadConfig(projectRoot) : {};
     formPreview = buildFormsPreviewData(config);
     devPresets = buildDevPresets(config);
+    themeStyle = config.style;
     const auth = config.auth || {};
     authPreview = { registration: auth.features?.registration, emailVerification: auth.features?.emailVerification, autoLoginAfterSignup: auth.features?.autoLoginAfterSignup, defaultRole: auth.defaultRole, loginField: auth.loginField, registrationMetaFields: auth.registrationMetaFields || [], reservedUsernames: (auth.reservedUsernames || ['admin', 'system', 'root']).map((name) => name.toLowerCase()) };
   }
@@ -71,7 +73,15 @@ export function forgewpVirtualPlugin(options = {}) {
     },
     configResolved(config) { development = config.command === 'serve'; },
     async buildStart() {
-      if (!development) return;
+      if (!development) {
+        // A production build only needs the style preset, for <PresetsStyle />.
+        try {
+          if (findWpConfigPath(projectRoot)) themeStyle = (await loadConfig(projectRoot)).style;
+        } catch {
+          // The export reports a broken wp.config; a plain Vite build doesn't need one.
+        }
+        return;
+      }
       await refreshForms();
       this.addWatchFile?.(findWpConfigPath(projectRoot)?.path || path.join(projectRoot, 'wp.config.ts'));
     },
@@ -421,6 +431,7 @@ if (typeof window !== 'undefined') {
   };
   window._forgeWpMockMenus = menusData;
   window._forgeWpMockTranslations = translationsData;
+  ${themeStyle ? `window._forgeWpThemeStyle = ${JSON.stringify(themeStyle)};` : ''}
   ${development ? devPresetsScript(devPresets) : ''}
   ${development ? formsPreviewScript(formPreview) : ''}
   ${development ? `window._forgeWpAuthPreview = ${JSON.stringify(authPreview)};` : ''}
