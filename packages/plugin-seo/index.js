@@ -15,26 +15,15 @@ export default function seoPlugin(options = {}) {
   return {
     name: 'seo',
 
-    validateConfig(config, themeRoot, { fs, path }) {
-      const existsSync = fs.existsSync;
-
-      // 1. Favicon Existence Checks
-      const targetFavicon = favicon ?? config.favicon;
-      if (targetFavicon !== undefined) {
-        if (typeof targetFavicon !== 'string') {
+    validateConfig(config) {
+      // 1. Favicon: the compiler checks it and prints it, once, from config.favicon
+      if (favicon !== undefined) {
+        if (typeof favicon !== 'string') {
           throw new Error(
-            'favicon must be a string pointing to an asset file (e.g. "/Logo/favicon.svg")'
+            'favicon must be a string pointing to a file in public/ (e.g. "/favicon.svg")'
           );
         }
-        const cleanedFavicon = targetFavicon.replace(/^\//, '');
-        const path1 = path.join(themeRoot, cleanedFavicon);
-        const path2 = path.join(themeRoot, 'public', cleanedFavicon);
-        if (!existsSync(path1) && !existsSync(path2)) {
-          console.warn(
-            '\x1b[33m%s\x1b[0m',
-            `⚠️  [ForgeWP Warning]: Favicon file not found at "${targetFavicon}". Please verify the file path exists in your theme directory.`
-          );
-        }
+        config.favicon = favicon;
       }
 
       // 2. Sitemaps Duplicate Checks
@@ -119,34 +108,7 @@ add_filter('rank_math/json_ld', function($data, $jsonld) {
 `;
       }
 
-      // B. Custom Favicon head hooks
-      const targetFavicon = favicon ?? config.favicon;
-      if (targetFavicon) {
-        const faviconPath = targetFavicon.replace(/^\//, ''); // Clean leading slash
-        extraPhp += `
-/**
- * Enqueue Favicon dynamically in WordPress head (generated from seoPlugin).
- */
-function forgewp_add_favicon_plugin() {
-    $uri = get_template_directory_uri() . '/${faviconPath}';
-    $ext = strtolower(pathinfo($uri, PATHINFO_EXTENSION));
-    $type = 'image/x-icon';
-    if ($ext === 'svg') {
-        $type = 'image/svg+xml';
-    } elseif ($ext === 'png') {
-        $type = 'image/png';
-    } elseif ($ext === 'gif') {
-        $type = 'image/gif';
-    } elseif ($ext === 'jpg' || $ext === 'jpeg') {
-        $type = 'image/jpeg';
-    }
-    echo '<link rel="icon" type="' . esc_attr($type) . '" href="' . esc_url($uri) . '">';
-}
-add_action('wp_head', 'forgewp_add_favicon_plugin');
-`;
-      }
-
-      // C. Sitemaps configuration
+      // B. Sitemaps configuration
       if (sitemaps) {
         const { postTypes = [], taxonomies = [] } = sitemaps;
         let postTypesLines = '';

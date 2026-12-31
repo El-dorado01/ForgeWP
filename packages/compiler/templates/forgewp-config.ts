@@ -53,6 +53,7 @@ export interface ForgeWPThemeConfig {
   description: string;
   textDomain: string;
   configVersion?: number;
+  /** File in `public/`, such as '/favicon.svg'. A Site Icon set in WordPress replaces it. */
   favicon?: string;
   headerPath?: string;
   footerPath?: string;

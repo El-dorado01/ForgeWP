@@ -10,6 +10,26 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-31: compiler 0.6.27, plugin-seo 0.4.6, create-forgewp 0.6.26 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.26 → **0.6.27** |
+| `@forgewp/plugin-seo` | 0.4.5 → **0.4.6** |
+| `create-forgewp` | 0.6.25 → **0.6.26** |
+
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/plugin-seo`, then export again.
+
+### Fixes
+
+- **A Site Icon set in WordPress now replaces the theme's favicon** (`@forgewp/compiler`). Both used to be on the page,
+  and Chrome kept showing the theme's. Without a Site Icon, the site shows the theme's favicon as before.
+- **A changed favicon shows up after the new theme is installed** (`@forgewp/compiler`). Its address now has a version,
+  so browsers no longer keep the old one from their cache.
+- **`favicon: 'public/favicon.svg'` works** (`@forgewp/compiler`). It pointed at a file that isn't in the theme, without
+  a warning. The export now also warns when the file isn't in `public/`.
+- **`seoPlugin()` no longer adds a second favicon link** (`@forgewp/plugin-seo`).
+
 ## 2026-12-30: compiler 0.6.26, create-forgewp 0.6.25 patch
 
 | Package | Version |

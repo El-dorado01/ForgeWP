@@ -8,6 +8,7 @@ import { scanForFormSchemas } from './hydration/form-schemas.js';
 import { validateMockSeedStrategy } from './functions/seed-mock-data.js';
 import { resolveThemeCompatibility } from './theme-compatibility.js';
 import { validateCptRewrite } from './functions/cpt-routing.js';
+import { resolveFavicon } from './favicon.js';
 import { findWpConfigPath } from './project-language.js';
 
 /**
@@ -82,24 +83,6 @@ export async function loadConfig(themeRoot) {
     throw new Error(
       `Unsupported configVersion: ${config.configVersion}. The current supported version is 1.`
     );
-  }
-
-  // Validate favicon
-  if (config.favicon !== undefined) {
-    if (typeof config.favicon !== 'string') {
-      throw new Error(
-        'favicon must be a string pointing to an asset file (e.g. "/Logo/favicon.svg")'
-      );
-    }
-    const cleanedFavicon = config.favicon.replace(/^\//, '');
-    const path1 = path.join(themeRoot, cleanedFavicon);
-    const path2 = path.join(themeRoot, 'public', cleanedFavicon);
-    if (!existsSync(path1) && !existsSync(path2)) {
-      console.warn(
-        '\x1b[33m%s\x1b[0m',
-        `⚠️  [ForgeWP Warning]: Favicon file not found at "${config.favicon}". Please verify the file path exists in your theme directory.`
-      );
-    }
   }
 
   // Validate headerPath
@@ -325,6 +308,9 @@ export async function loadConfig(themeRoot) {
       }
     }
   }
+
+  // After the plugins: seoPlugin({ favicon }) sets config.favicon.
+  resolveFavicon(config, themeRoot);
 
   // Merge in forms discovered under cms/forms/** (one defineWpForm() call
   // per file, filename → form key — mirrors cms/editables/**'s convention
