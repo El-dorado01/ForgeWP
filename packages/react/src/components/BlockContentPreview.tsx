@@ -26,6 +26,18 @@ class PreviewBoundary extends React.Component<
 
 const noEdit = () => {};
 
+const FORMATTING = /<(?:strong|em|b|i|a|br|code|s|sub|sup|mark|kbd|span)\b[^>]*>/i;
+
+/** Text with bold words, links or line breaks is saved as HTML. The exported block prints the
+ * formatting, so `save` gets it as elements here: React would show the tags of a string. */
+function withFormatting(attributes: Record<string, any>, definition: BlockDefinition<any>) {
+  return Object.fromEntries(Object.entries(attributes).map(([name, value]) => {
+    const control = (definition.attributes as Record<string, any> | undefined)?.[name]?.control;
+    const isFormatted = typeof value === 'string' && (!control || control === 'richText') && FORMATTING.test(value);
+    return [name, isFormatted ? <>{parseHtml(value)}</> : value];
+  }));
+}
+
 /** Local fixture rendering only. WordPress remains the production block runtime. */
 export function BlockContentPreview({ content, blocks }: { content: string; blocks: PreviewBlocks }) {
   const tree = React.useMemo(() => {
@@ -52,7 +64,7 @@ export function BlockContentPreview({ content, blocks }: { content: string; bloc
       const View = registered.save || registered.edit;
       return <PreviewBoundary key={`${key}:${content}`} name={name!}>
         <WpBlockContext.Provider value={attributes}>
-          <View attributes={attributes} setAttributes={noEdit} />
+          <View attributes={registered.save ? withFormatting(attributes, registered) : attributes} setAttributes={noEdit} />
         </WpBlockContext.Provider>
       </PreviewBoundary>;
     }

@@ -9,100 +9,7 @@ import {
 import path from 'node:path';
 import { readBlockSource, withImportedImages } from './imported-images.js';
 import { tryParseSource, traverse, markLegacyFallback } from './ast-parser.js';
-
-/**
- * Statically evaluate a pure-data expression node (Phase 3): object/array
- * literals, string/number/boolean/null literals, expressionless template
- * literals, unary +/-/!, spreads of statically-known values, `as const` /
- * satisfies unwrapping, identifiers resolved from `bindings`, and calls to
- * whitelisted `callables` (the defineEditable field helpers) whose arguments
- * are themselves static. Anything else throws — the caller decides whether
- * to fall back to the legacy `new Function` eval. No arbitrary code
- * execution on this path, and no stub-scope maintenance.
- */
-function evaluateStaticNode(node, bindings = {}, callables = {}) {
-  switch (node.type) {
-    case 'StringLiteral':
-    case 'NumericLiteral':
-    case 'BooleanLiteral':
-      return node.value;
-    case 'NullLiteral':
-      return null;
-    case 'Identifier':
-      if (node.name === 'undefined') return undefined;
-      if (Object.prototype.hasOwnProperty.call(bindings, node.name))
-        return bindings[node.name];
-      throw new Error(`unresolvable identifier "${node.name}"`);
-    case 'TemplateLiteral':
-      if (node.expressions.length === 0) return node.quasis[0].value.cooked;
-      throw new Error('template literal with expressions');
-    case 'UnaryExpression': {
-      const v = evaluateStaticNode(node.argument, bindings, callables);
-      if (node.operator === '-') return -v;
-      if (node.operator === '+') return +v;
-      if (node.operator === '!') return !v;
-      throw new Error(`unary ${node.operator}`);
-    }
-    case 'TSAsExpression':
-    case 'TSSatisfiesExpression':
-    case 'TSNonNullExpression':
-    case 'TSTypeAssertion':
-    case 'ParenthesizedExpression':
-      return evaluateStaticNode(node.expression, bindings, callables);
-    case 'ArrayExpression': {
-      const arr = [];
-      for (const el of node.elements) {
-        if (el === null) continue;
-        if (el.type === 'SpreadElement') {
-          arr.push(...evaluateStaticNode(el.argument, bindings, callables));
-        } else {
-          arr.push(evaluateStaticNode(el, bindings, callables));
-        }
-      }
-      return arr;
-    }
-    case 'ObjectExpression': {
-      const obj = {};
-      for (const prop of node.properties) {
-        if (prop.type === 'SpreadElement') {
-          Object.assign(
-            obj,
-            evaluateStaticNode(prop.argument, bindings, callables),
-          );
-          continue;
-        }
-        if (prop.type !== 'ObjectProperty' || prop.computed)
-          throw new Error(`object ${prop.type}`);
-        const key =
-          prop.key.type === 'Identifier'
-            ? prop.key.name
-            : prop.key.type === 'StringLiteral' ||
-                prop.key.type === 'NumericLiteral'
-              ? String(prop.key.value)
-              : null;
-        if (key === null) throw new Error('non-static object key');
-        obj[key] = evaluateStaticNode(prop.value, bindings, callables);
-      }
-      return obj;
-    }
-    case 'CallExpression': {
-      if (
-        node.callee.type === 'Identifier' &&
-        Object.prototype.hasOwnProperty.call(callables, node.callee.name)
-      ) {
-        const args = node.arguments.map((a) =>
-          evaluateStaticNode(a, bindings, callables),
-        );
-        return callables[node.callee.name](...args);
-      }
-      throw new Error(
-        `call to ${node.callee.type === 'Identifier' ? node.callee.name : node.callee.type}`,
-      );
-    }
-    default:
-      throw new Error(node.type);
-  }
-}
+import { evaluateStaticNode } from './static-eval.js';
 
 /** Static-eval a standalone pure-data literal string (a pickEditable map,
  * a keywords array, …). Throws when it isn't parseable static data. */
@@ -454,81 +361,70 @@ export default defineBlock({
   if (flush) flushEditableIssues({ strict });
 }
 
+// Props that a block gets from WordPress or its parent, not from an editor.
+const RESERVED_PROPS = new Set([
+  'setAttributes',
+  'attributes',
+  'clientId',
+  'isSelected',
+  'name',
+  'context',
+  'className',
+  'attrs',
+  'children',
+]);
+
 /**
- * Infers block attribute specifications by parsing TS/JS props definitions
+ * Infers block attributes from the types of a component's props: an interface or type named
+ * `Props` or `<Component>Props`, or types written at the parameter. A prop's own default is the
+ * block's default too, as in `{ title = 'Latest posts' }`. A new block would start with an empty
+ * title otherwise, because the empty string counts as a value.
  */
 function inferAttributes(content, compName) {
-  const attrs = {};
-  const reserved = [
-    'setAttributes',
-    'attributes',
-    'clientId',
-    'isSelected',
-    'name',
-    'context',
-    'className',
-    'attrs',
-  ];
+  const ast = tryParseSource(content);
+  if (!ast) return {};
 
-  // Pattern 1: search for interface/type named Props or ${compName}Props
-  let body = null;
-  const typeRegex = new RegExp(
-    `(?:interface|type)\\s+(?:Props|${compName}Props)\\s*=?\\s*\\{`,
-  );
-  const match = content.match(typeRegex);
-  if (match) {
-    const startIndex = match.index + match[0].length;
-    let depth = 1;
-    let i = startIndex;
-    let tempBody = '';
-    while (i < content.length && depth > 0) {
-      const char = content[i];
-      if (char === '{') depth++;
-      else if (char === '}') {
-        depth--;
-        if (depth === 0) break;
-      }
-      tempBody += char;
-      i++;
-    }
-    body = tempBody;
+  let members = null;
+  let param = null;
+  traverse(ast, {
+    TSInterfaceDeclaration({ node }) {
+      if (['Props', `${compName}Props`].includes(node.id.name)) members ??= node.body.body;
+    },
+    TSTypeAliasDeclaration({ node }) {
+      const isProps = ['Props', `${compName}Props`].includes(node.id.name);
+      if (isProps && node.typeAnnotation.type === 'TSTypeLiteral') members ??= node.typeAnnotation.members;
+    },
+    Function({ node, parent }) {
+      const name = node.id?.name ?? (parent.type === 'VariableDeclarator' ? parent.id.name : null);
+      if (name === compName) param ??= node.params[0] ?? null;
+    },
+  });
+  const inlineType = param?.typeAnnotation?.typeAnnotation;
+  if (!members && inlineType?.type === 'TSTypeLiteral') members = inlineType.members;
+
+  const attributes = {};
+  for (const member of members ?? []) {
+    const type = member.typeAnnotation?.typeAnnotation;
+    if (member.type !== 'TSPropertySignature' || !type || type.type === 'TSFunctionType') continue;
+    const name = member.key.name ?? member.key.value;
+    const typeText = content.slice(type.start, type.end);
+    // An element or a function isn't a value that an editor can type.
+    if (RESERVED_PROPS.has(name) || /\b(?:ReactNode|ReactElement|JSX\.Element)\b|=>/.test(typeText)) continue;
+    attributes[name] = mapTypeToBlockAttribute(typeText);
   }
 
-  if (body !== null) {
-    // Strip nested object definitions so we do not extract nested properties as top-level attributes
-    body = body.replace(/\{[\s\S]*?\}/g, '');
-    const lineRegex = /([a-zA-Z0-9_-]+)\s*\??\s*:\s*([a-zA-Z0-9_|[\]\s'"\-]+)/g;
-    let m;
-    while ((m = lineRegex.exec(body)) !== null) {
-      const name = m[1];
-      if (reserved.includes(name)) continue;
-      const typeStr = m[2].trim();
-      attrs[name] = mapTypeToBlockAttribute(typeStr);
+  for (const property of param?.type === 'ObjectPattern' ? param.properties : []) {
+    if (property.type !== 'ObjectProperty' || property.value.type !== 'AssignmentPattern') continue;
+    const attribute = attributes[property.key.name ?? property.key.value];
+    if (!attribute) continue;
+    try {
+      const value = evaluateStaticNode(property.value.right);
+      if (typeof value === attribute.type) attribute.default = value;
+    } catch {
+      // Only known when the code runs. The type's empty value stays.
     }
-    return attrs;
   }
-
-  // Pattern 2: search for inline type signature e.g. function Hero({ heading, text }: { heading: string, text: string })
-  const inlineRegex = new RegExp(
-    `function\\s+${compName}\\s*\\(\\s*\\{[\\s\\S]*?\\}\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*\\)`,
-  );
-  const inlineMatch = content.match(inlineRegex);
-  if (inlineMatch) {
-    let body = inlineMatch[1];
-    // Strip nested object definitions so we do not extract nested properties as top-level attributes
-    body = body.replace(/\{[\s\S]*?\}/g, '');
-    const propRegex = /([a-zA-Z0-9_-]+)\s*\??\s*:\s*([a-zA-Z0-9_|[\]\s'"\-]+)/g;
-    let m;
-    while ((m = propRegex.exec(body)) !== null) {
-      const name = m[1];
-      if (reserved.includes(name)) continue;
-      const typeStr = m[2].trim();
-      attrs[name] = mapTypeToBlockAttribute(typeStr);
-    }
-    return attrs;
-  }
-
-  return attrs;
+  return attributes;
 }
 
 function mapTypeToBlockAttribute(typeStr) {

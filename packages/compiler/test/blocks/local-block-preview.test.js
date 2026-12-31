@@ -52,6 +52,18 @@ describe('local BlockArea block-tree preview', () => {
     const block = { ...heading, save: ({ attributes }) => React.createElement('p', null, attributes.text) };
     expect(render('<!-- wp:forgewp/heading /-->', { 'forgewp/heading': block })).toBe('<div><p>Default heading</p></div>');
   });
+  it('shows formatted text as the exported block does', () => {
+    const attributes = {
+      text: { type: 'string', default: '' },
+      plain: { type: 'string', control: 'text', default: '' },
+    };
+    const save = ({ attributes: { text, plain } }) => React.createElement('p', null, text, '|', plain);
+    const html = render(
+      '<!-- wp:forgewp/note {"text":"A \\u003cstrong\\u003ebold\\u003c/strong\\u003e word\\u003cbr\\u003e2 < 3","plain":"\\u003cb\\u003e"} /-->',
+      { note: { name: 'note', title: 'Note', attributes, edit: () => null, save } },
+    );
+    expect(html).toBe('<div><p>A <strong>bold</strong> word<br/>2 &lt; 3|&lt;b&gt;</p></div>');
+  });
   it('handles malformed attribute JSON without rendering serialized comments or crashing', () => {
     const html = render('<!-- wp:forgewp/heading {broken} /-->');
     expect(html).not.toContain('<!-- wp:');

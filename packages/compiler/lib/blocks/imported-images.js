@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { readComponentSource } from '../hydration/is-interactive.js';
 import { traverse, tryParseSource } from './ast-parser.js';
+import { writeOutStaticLists } from './static-lists.js';
 
 const IMAGE_FILE = /\.(?:png|jpe?g|webp|svg|gif|avif)$/i;
 
@@ -30,13 +31,14 @@ export function withImportedImages(themeRoot, packagedPath, task) {
 /**
  * Source of a block, a component it uses, or a schema. Blocks are compiled from source, where
  * `import hero from '../assets/hero.jpg'` has no value, so each use of the import is written
- * as the image's path in the theme.
+ * as the image's path in the theme. A list that the file declares above the component has no
+ * value there either, so writeOutStaticLists() writes its items out.
  * @param {string} filePath
  * @returns {string}
  */
 export function readBlockSource(filePath) {
   const code = readComponentSource(filePath);
-  return project ? inlineImportedImages(code, filePath, project) : code;
+  return project ? writeOutStaticLists(inlineImportedImages(code, filePath, project)) : code;
 }
 
 export function inlineImportedImages(code, filePath, { themeRoot, packagedPath }) {

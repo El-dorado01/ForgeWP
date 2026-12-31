@@ -978,8 +978,6 @@ $__forgewp_haslen_socialList = (($instagramUrl ?? null) && trim(($instagramUrl ?
             <?php echo esc_html( $detailsHeading ?? '' ); ?>
           </h2>
 <?php endif; ?>
-
-        
           <div class="flex items-start gap-4">
             <div
               class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 <?php echo esc_attr( 'text-primary bg-primary/10' ); ?>"
@@ -1726,7 +1724,6 @@ $searchPlaceholder = ($attributes['searchPlaceholder'] ?? null) ?? ($searchPlace
             </span>
           </h1>
 
-          
           <?php if (($setAttributes ?? null)): ?>
 <p class="text-slate-500 text-base sm:text-lg max-w-2xl mb-10 font-sans font-normal leading-relaxed"><?php echo esc_html( $subtitle ?? '' ); ?></p>
 <?php else: ?>
