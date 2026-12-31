@@ -269,6 +269,34 @@ describe('single pages in React/Vite projects', () => {
     ]);
   });
 
+  it('reports taxonomy, category and tag files the export does not use', () => {
+    write('src/app/archive.tsx');
+    write('src/app/taxonomy.tsx');
+    write('src/app/taxonomy-project_type.tsx');
+    write('src/app/taxonomy-project_type-websites.tsx');
+    expect(postTypeTemplateWarnings(root)).toEqual([]);
+
+    write('src/app/cpts/taxonomy-technology.tsx');
+    write('src/app/category.tsx');
+    write('src/app/tag-news.jsx');
+    write('src/app/taxonomy-post_tag.tsx');
+    write('src/app/cpts/category-project.tsx');
+    write('src/app/category-list.ts');
+    const [taxonomies, postTerms, ...others] = postTypeTemplateWarnings(root);
+    expect(others).toEqual([]);
+    expect(taxonomies.code).toBe('misplaced-taxonomy-template');
+    expect(taxonomies.details.slice(0, -1)).toEqual(['src/app/cpts/taxonomy-technology.tsx']);
+    expect(postTerms.code).toBe('unused-post-term-template');
+    expect(postTerms.details.slice(0, -2)).toEqual([
+      'src/app/category.tsx',
+      'src/app/tag-news.jsx',
+      'src/app/taxonomy-post_tag.tsx',
+      'src/app/cpts/category-project.tsx',
+    ]);
+    expect(postTerms.details).toContain('Post categories and tags use src/app/archive.tsx.');
+    expect(discoverReactTemplates(root).roots).not.toContain('cpts/taxonomy-technology.tsx');
+  });
+
   it('move:cpts moves templates and updates every import', () => {
     write('src/app/single.tsx');
     write('src/components/card.tsx');

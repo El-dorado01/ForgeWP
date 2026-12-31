@@ -161,6 +161,28 @@ export function misplacedPostTypeTemplates(themeRoot) {
   return reactPostTypeTemplates(themeRoot).filter(({ file }) => path.posix.dirname(file) === 'src/app');
 }
 
+/**
+ * React/Vite: files named after a WordPress template that the export never uses.
+ * - `taxonomies`: taxonomy files in src/app/cpts. They only work directly in src/app.
+ * - `postTerms`: category and tag files. Post categories and tags use archive.tsx,
+ *   and WordPress never loads a taxonomy template for them.
+ * @returns {{ taxonomies: string[], postTerms: string[] }}
+ */
+export function ignoredTermTemplates(themeRoot) {
+  const folder = `src/app/${POST_TYPE_DIR}`;
+  const files = ['src/app', folder].flatMap((rel) => {
+    const dir = path.join(themeRoot, rel);
+    return existsSync(dir) ? readdirSync(dir).sort().map((name) => `${rel}/${name}`) : [];
+  });
+  const isPostTerm = (file) => /\/(?:category|tag|taxonomy-(?:category|post_tag))(?:-[^/]+)?\.[jt]sx$/.test(file);
+  return {
+    taxonomies: files.filter(
+      (file) => file.startsWith(`${folder}/`) && /\/taxonomy(?:-[^/]+)?\.[jt]sx$/.test(file) && !isPostTerm(file),
+    ),
+    postTerms: files.filter(isPostTerm),
+  };
+}
+
 const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 /**
@@ -188,6 +210,26 @@ export function postTypeTemplateWarnings(themeRoot, config = {}) {
     });
   }
   if (isNext) return warnings;
+
+  const { taxonomies, postTerms } = ignoredTermTemplates(themeRoot);
+  if (taxonomies.length > 0) {
+    warnings.push({
+      code: 'misplaced-taxonomy-template',
+      message: `${count(taxonomies.length, 'taxonomy template')} in src/app/${POST_TYPE_DIR}/. The export does not use ${taxonomies.length === 1 ? 'it' : 'them'} there.`,
+      details: [...taxonomies, 'Move taxonomy files to src/app/ and update their imports.'],
+    });
+  }
+  if (postTerms.length > 0) {
+    warnings.push({
+      code: 'unused-post-term-template',
+      message: `${count(postTerms.length, 'category or tag file')} not used as a WordPress template.`,
+      details: [
+        ...postTerms,
+        'Post categories and tags use src/app/archive.tsx.',
+        'If the file is a component, move it to src/components/ to hide this warning.',
+      ],
+    });
+  }
 
   const folder = `src/app/${POST_TYPE_DIR}`;
   const inFolder = (file) => existsSync(path.join(themeRoot, folder, path.basename(file)));
