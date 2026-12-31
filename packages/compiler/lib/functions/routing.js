@@ -28,7 +28,7 @@ export function buildRoutingPhp(
   // base64-encoded so arbitrary HTML survives PHP string embedding.
   const frontPageTitleB64 = Buffer.from(frontPageSeed?.title || 'Home', 'utf8').toString('base64');
   const frontPageContentB64 = Buffer.from(frontPageSeed?.content || '', 'utf8').toString('base64');
-  const iconSvgMapPhp = buildPhpIconSvgMapLiteral();
+  const iconSvgMapPhp = buildPhpIconSvgMapLiteral(config?._themeIcons);
   const autoCreationPhp = `
 if (!function_exists('forgewp_ensure_route_parent_page')) {
     function forgewp_ensure_route_parent_page(string $path): int {
@@ -646,6 +646,8 @@ ${iconSvgMapPhp}
 
     if ($provider === 'custom' && isset($custom_svgs[$icon_slug])) {
         $svg = $custom_svgs[$icon_slug];
+    } elseif (isset($svgs[$provider . ':' . $icon_slug])) {
+        $svg = $svgs[$provider . ':' . $icon_slug];
     } elseif (isset($svgs[$icon_slug])) {
         $svg = $svgs[$icon_slug];
     } elseif (isset($custom_svgs[$icon_slug])) {

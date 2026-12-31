@@ -10,6 +10,20 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Improvements
+
+- **Any icon works in blocks and icon fields** (`@forgewp/compiler`). `<WpIcon>` in a block, and the choices of an
+  `icon` control or field, showed nothing in WordPress unless the icon was one of 16 built-in ones. The export now adds
+  every icon that your code names, for visitors and for the block editor, and warns about a name that doesn't exist.
+
+### Fixes
+
+- **Bold text, links and line breaks typed in a `<WpEditable>` paragraph reach the site** (`@forgewp/compiler`).
+  Visitors saw the tags as text (`<strong>`) unless the attribute had `control: 'richText'`. That is now the default for
+  such an attribute. Use `control: 'text'` for plain text only. Headings stay plain text.
+- **Dashicons show inside the block editor's canvas** (`@forgewp/compiler`).
+- **`block.json` no longer contains the project's folder on your computer** (`@forgewp/compiler`).
+
 ## 2026-12-31: compiler 0.6.28, create-forgewp 0.6.27 patch
 
 | Package | Version |
