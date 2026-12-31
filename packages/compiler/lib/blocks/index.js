@@ -90,6 +90,36 @@ function resolveBlockEditorStyle(outDir, configuredCssFile) {
   return `file:../../assets/${findThemeCssFile(outDir)}`;
 }
 
+const PLAIN_TEXT_TAGS = /^(?:h[1-6]|span)$/;
+
+/**
+ * <WpEditable> on a paragraph offers bold, links and line breaks in the editor, which are
+ * saved as HTML in the attribute. Mark such an attribute as rich text, so visitors see
+ * formatted text and not the tags. Headings and spans are edited as plain text, and an
+ * attribute that names its own `control` keeps it.
+ */
+function markFormattedText(attributes, sources) {
+  for (const source of new Set(sources)) {
+    if (!source.includes('<WpEditable')) continue;
+    const ast = tryParseSource(source);
+    if (!ast) continue;
+    traverse(ast, {
+      JSXOpeningElement({ node }) {
+        if (node.name.name !== 'WpEditable') return;
+        const attr = (name) => node.attributes.find((item) => item.name?.name === name);
+        const tag = attr('tagName')?.value?.value;
+        if (PLAIN_TEXT_TAGS.test(tag ?? '') || attr('disableLineBreaks')) return;
+        const value = attr('value')?.value?.expression;
+        const isAttribute = value?.type === 'MemberExpression' && !value.computed
+          && ['attributes', 'props'].includes(value.object.name);
+        const name = isAttribute ? value.property.name : value?.name;
+        const definition = name && attributes?.[name];
+        if (definition?.type === 'string' && !definition.control) definition.control = 'richText';
+      },
+    });
+  }
+}
+
 /**
  * Merge a class-attribute expression into the first opening tag found in
  * `markup`. If that tag already has a class/className attribute, the new
@@ -662,6 +692,8 @@ function compileThemeBlocks(themeRoot, outDir, options) {
               };
             }
           }
+
+          markFormattedText(settings.attributes, [code, resolvedComponentSource]);
 
           // Every ForgeWP block ships with paddingY/paddingX by default — no
           // per-block wiring needed. A dev writes normal Tailwind padding
@@ -2903,6 +2935,10 @@ ${hydrationWrapperOpen}${phpMarkup}${hydrationWrapperClose}`;
             customEditJsx: _customEditJsx,
             editorScope: _editorScope,
             dualHostMeta: _dualHostMeta,
+            // Compiler-only. themeRoot is a path on the developer's computer.
+            importMap: _importMap,
+            themeRoot: _themeRoot,
+            _detectedPaddingTokens: _paddingTokens,
             ...blockJsonSettings
           } = settings;
           if (blockJsonSettings.attributes) {

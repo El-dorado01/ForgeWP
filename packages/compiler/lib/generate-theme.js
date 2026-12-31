@@ -25,7 +25,7 @@ import {
 
 // Import newly refactored modular helpers
 import { processMarkup as processThemeMarkup } from './markup-processor.js';
-import { createIconRenderer } from './theme-icons.js';
+import { collectThemeIcons, createIconRenderer } from './theme-icons.js';
 import { createImportedAssetReplacer, resolveHeadAssets, resolveImportedAssetDefaults } from './assets/imported-assets.js';
 import { applyDeclaredDefaults } from './wordpress-conditions.js';
 import {
@@ -1110,7 +1110,10 @@ export async function generateTheme({
     packagedPath: replaceAssetPlaceholders.packagedPath,
   });
 
-  const iconRegistryJson = JSON.stringify(buildEditorIconRegistry());
+  // Names that blocks and icon fields use are looked up in WordPress, so their SVGs have
+  // to be in the theme: in functions.php for visitors, in the editor script for the canvas.
+  const themeIcons = collectThemeIcons(themeRoot, renderIcon);
+  const iconRegistryJson = JSON.stringify(buildEditorIconRegistry(themeIcons));
   const defaultIconSlugsJson = JSON.stringify(FORGEWP_DEFAULT_ICON_SLUGS);
 
   const editorScriptContent = `
@@ -2067,7 +2070,7 @@ if (window.forgeWpBlocks) {
   let companionBackendPhp = '';
   try {
     const functionsParts = buildFunctionsPhpParts(
-      postsRouting ? { ...config, _postsRouting: postsRouting } : config,
+      { ...config, ...(postsRouting ? { _postsRouting: postsRouting } : {}), _themeIcons: themeIcons },
       assets,
       compiledBlocks,
       themeRoot,

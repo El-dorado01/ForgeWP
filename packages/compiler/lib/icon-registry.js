@@ -55,9 +55,11 @@ export function applyIconClass(svg, className) {
 
 /**
  * PHP array literal for forgewp_render_theme_icon body.
+ *
+ * @param {Record<string, string>} [themeIcons] Icons the theme's source names (theme-icons.js).
  */
-export function buildPhpIconSvgMapLiteral() {
-  const lines = Object.entries(FORGEWP_ICON_SVGS).map(([slug, svg]) => {
+export function buildPhpIconSvgMapLiteral(themeIcons = {}) {
+  const lines = Object.entries({ ...themeIcons, ...FORGEWP_ICON_SVGS }).map(([slug, svg]) => {
     const escaped = svg.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     return `        '${slug}'  => '${escaped}',`;
   });
@@ -66,7 +68,9 @@ export function buildPhpIconSvgMapLiteral() {
 
 /**
  * JSON object for window.forgeWpIconRegistry in the block editor.
+ *
+ * @param {Record<string, string>} [themeIcons] Icons the theme's source names (theme-icons.js).
  */
-export function buildEditorIconRegistry() {
-  return { ...FORGEWP_ICON_SVGS };
+export function buildEditorIconRegistry(themeIcons = {}) {
+  return { ...themeIcons, ...FORGEWP_ICON_SVGS };
 }

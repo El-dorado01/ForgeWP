@@ -799,6 +799,8 @@ function forgewp_enqueue_block_styles(): void {
         FORGEWP_THEME_VERSION
     );
     if (is_admin()) {
+        // <WpIcon provider="dashicons"> inside the block editor's canvas
+        wp_enqueue_style('dashicons');
         wp_add_inline_style(
             'forgewp-editor-styles',
             '.editor-styles-wrapper .wp-block[class*="forgewp"] { overflow: visible; min-height: unset; }'
