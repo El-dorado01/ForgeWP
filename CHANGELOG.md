@@ -10,6 +10,21 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-31: compiler 0.6.28, create-forgewp 0.6.27 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.27 → **0.6.28** |
+| `create-forgewp` | 0.6.26 → **0.6.27** |
+
+Existing projects: update with `pnpm update @forgewp/compiler`.
+
+### Fixes
+
+- **`pnpm export` and `forgewp doctor` warn about filter page files that WordPress never gets** (`@forgewp/compiler`).
+  A `taxonomy-<name>.tsx` in `src/app/cpts/` was skipped without a message: it belongs in `src/app/`. So were
+  `category.tsx` and `tag.tsx`: post categories and tags use `archive.tsx`.
+
 ## 2026-12-31: compiler 0.6.27, plugin-seo 0.4.6, create-forgewp 0.6.26 patch
 
 | Package | Version |
