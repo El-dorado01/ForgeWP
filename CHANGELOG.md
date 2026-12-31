@@ -10,6 +10,15 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2026-12-31: compiler 0.6.29, create-forgewp 0.6.28 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.28 → **0.6.29** |
+| `create-forgewp` | 0.6.27 → **0.6.28** |
+
+Existing projects: update with `pnpm update @forgewp/compiler`, then export again.
+
 ### Improvements
 
 - **Any icon works in blocks and icon fields** (`@forgewp/compiler`). `<WpIcon>` in a block, and the choices of an
