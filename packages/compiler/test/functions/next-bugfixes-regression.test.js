@@ -137,6 +137,7 @@ describe('Next.js adapter bugfix regressions (Bugs 1–7)', () => {
         const script = `<?php
 $seo_active = ${seoActive ? 'true' : 'false'};
 $slug_override = null;
+function has_site_icon() { return false; }
 function forgewp_seo_plugin_active() { global $seo_active; return $seo_active; }
 function get_template_directory() { return ${JSON.stringify(outDir)}; }
 function get_template_directory_uri() { return 'https://example.com/wp-content/themes/test'; }

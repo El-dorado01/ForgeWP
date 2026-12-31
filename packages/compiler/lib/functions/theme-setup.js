@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { generateDynamicAcfFieldPhp } from '../php-builders.js';
+import { buildFaviconPhp } from '../favicon.js';
 
 export function buildThemeSetupPhp(
   config,
@@ -96,32 +97,7 @@ ${navMenuLines.join('\n')}
     wp_enqueue_style('dashicons');
 `;
 
-  // Favicon dynamic registration
-  let faviconPhp = '';
-  if (config.favicon) {
-    const faviconPath = config.favicon.replace(/^\//, ''); // Clean leading slash
-    faviconPhp = `
-/**
- * Enqueue Favicon dynamically in WordPress head (generated from wp.config.ts).
- */
-function forgewp_add_favicon() {
-    $uri = get_template_directory_uri() . '/${faviconPath}';
-    $ext = strtolower(pathinfo($uri, PATHINFO_EXTENSION));
-    $type = 'image/x-icon';
-    if ($ext === 'svg') {
-        $type = 'image/svg+xml';
-    } elseif ($ext === 'png') {
-        $type = 'image/png';
-    } elseif ($ext === 'gif') {
-        $type = 'image/gif';
-    } elseif ($ext === 'jpg' || $ext === 'jpeg') {
-        $type = 'image/jpeg';
-    }
-    echo '<link rel="icon" type="' . esc_attr($type) . '" href="' . esc_url($uri) . '">';
-}
-add_action('wp_head', 'forgewp_add_favicon');
-`;
-  }
+  const faviconPhp = buildFaviconPhp(config);
 
   // XML Segmented Sitemaps
   let sitemapsPhp = '';
