@@ -10,6 +10,16 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2027-01-01: compiler 0.6.30, react 0.6.15, create-forgewp 0.6.29 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.29 → **0.6.30** |
+| `@forgewp/react` | 0.6.14 → **0.6.15** |
+| `create-forgewp` | 0.6.28 → **0.6.29** |
+
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
 ### Improvements
 
 - **A component's own defaults become its block's defaults** (`@forgewp/compiler`). With `@forgewp-block` on
