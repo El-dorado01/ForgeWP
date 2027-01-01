@@ -1949,6 +1949,7 @@ function expandNestedTagsAstPass(
           return; // replaced wholesale — don't descend into the old children
         }
       }
+      if (name === 'WpQueryLoop') loopNames = new Set([...loopNames, name]);
     }
     for (const key of Object.keys(node)) {
       if (AST_PHP_METADATA_KEYS.has(key)) continue;
@@ -4135,8 +4136,13 @@ function emitPhpExpression(exprNode, code, blockSettings, context) {
 
 function emitPhpChildren(children, code, blockSettings, context) {
   let out = '';
-  for (const child of children) {
+  for (const [index, child] of children.entries()) {
     if (child.type === 'JSXText') {
+      // React drops a line break between two values. HTML shows it as a space: `2026 , 6 min`.
+      const betweenValues = [children[index - 1], children[index + 1]].every(
+        (sibling) => sibling?.type === 'JSXExpressionContainer',
+      );
+      if (betweenValues && /^\s*\n\s*$/.test(child.value)) continue;
       out += child.value;
     } else if (child.type === 'JSXElement' || child.type === 'JSXFragment') {
       out += emitPhpNode(child, code, blockSettings, context);
@@ -4739,8 +4745,14 @@ function emitPhpWpImage(attrs, code, context) {
   const srcAttr = findPhpAttr(attrs, 'src');
   const idAttr = findPhpAttr(attrs, 'id');
   const fieldAttr = findPhpAttr(attrs, 'field');
+  // A block has no `featuredImage` field of its own. It means the image of the post, and a post
+  // without one shows no image, as in a theme's templates.
+  const isFeaturedImage =
+    !srcAttr && !idAttr && /^featured_?image$/i.test(fieldAttr?.valueNode?.value ?? '');
   let sourceExpr = "'assets/image-placeholder.png'";
-  if (srcAttr) {
+  if (isFeaturedImage) {
+    sourceExpr = 'get_post_thumbnail_id()';
+  } else if (srcAttr) {
     sourceExpr = phpAttributeExpression(attrs, 'src', code, context, "''");
   } else if (idAttr) {
     sourceExpr = phpAttributeExpression(attrs, 'id', code, context, "''");
@@ -4766,7 +4778,11 @@ function emitPhpWpImage(attrs, code, context) {
       ` ${emitPhpSingleAttr('class', classAttr.valueNode, classAttr.hasValue, code, context)}` +
       attrsPhp;
   }
-  if (!findPhpAttr(attrs, 'alt')) attrsPhp += ' alt=""';
+  if (!findPhpAttr(attrs, 'alt')) {
+    attrsPhp += isFeaturedImage
+      ? ` alt="<?php echo esc_attr( get_post_meta( get_post_thumbnail_id(), '_wp_attachment_image_alt', true ) ); ?>"`
+      : ' alt=""';
+  }
 
   const loadingAttr = findPhpAttr(attrs, 'loading');
   const decodingAttr = findPhpAttr(attrs, 'decoding');
@@ -4795,7 +4811,8 @@ function emitPhpWpImage(attrs, code, context) {
     attrsPhp += ' ' + emitPhpStyleAttr(styleAttr.valueNode, code, context);
   }
 
-  return `<img src="<?php echo esc_url(forgewp_resolve_image_source(${sourceExpr}, ${sizeExpr})); ?>"${attrsPhp} />`;
+  const img = `<img src="<?php echo esc_url(forgewp_resolve_image_source(${sourceExpr}, ${sizeExpr})); ?>"${attrsPhp} />`;
+  return isFeaturedImage ? `<?php if (has_post_thumbnail()): ?>${img}<?php endif; ?>` : img;
 }
 
 function emitPhpGenericElement(

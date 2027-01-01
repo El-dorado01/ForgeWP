@@ -10,6 +10,35 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2027-01-01: compiler 0.6.30, react 0.6.15, create-forgewp 0.6.29 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.29 → **0.6.30** |
+| `@forgewp/react` | 0.6.14 → **0.6.15** |
+| `create-forgewp` | 0.6.28 → **0.6.29** |
+
+Existing projects: update with `pnpm update @forgewp/compiler @forgewp/react`, then export again.
+
+### Improvements
+
+- **A component's own defaults become its block's defaults** (`@forgewp/compiler`). With `@forgewp-block` on
+  `LatestPosts({ title = 'Latest posts' })`, a new block starts with that title. It started empty before.
+
+### Fixes
+
+- **A list declared above a component shows in its block** (`@forgewp/compiler`). `const photos = [...]` with
+  `photos.map(...)` printed nothing in WordPress when the component was used as a block, or inside one. So did
+  attributes with a type assertion, such as `style={{ '--place': 1 } as CSSProperties}`.
+- **A component inside `<WpQueryLoop>` in a block reads each post** (`@forgewp/compiler`). Every card showed the title,
+  link and date of the page that the block is on.
+- **`<WpImage field="featuredImage">` works in blocks** (`@forgewp/compiler`). It was a broken image. A post without a
+  featured image shows none.
+- **`children` and function props no longer become boxes in the block sidebar** (`@forgewp/compiler`), and a line break
+  between two values no longer adds a space on the site.
+- **`BlockArea` with `previewBlocks` shows bold text, links and line breaks** (`@forgewp/react`), as the exported site
+  does. The tags were visible on the dev server.
+
 ## 2026-12-31: compiler 0.6.29, create-forgewp 0.6.28 patch
 
 | Package | Version |

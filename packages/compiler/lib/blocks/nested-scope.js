@@ -147,6 +147,7 @@ function readCallSite(element, text) {
  * @param {string} text source that `element` was parsed from
  * @param {{ themeRoot: string, locals: NestedLocals, loopNames: Set<string> }} context
  *   `loopNames` are the variables of the loops around the call site, which have no value outside them.
+ *   In a `<WpQueryLoop>`, it has that name too: hooks read each post of the loop there.
  * @returns {string}
  */
 export function bindNestedComponent(component, name, element, text, { themeRoot, locals, loopNames }) {
@@ -241,7 +242,8 @@ export function bindNestedComponent(component, name, element, text, { themeRoot,
       ...edits.filter(({ start, end }) => start >= node.start && end <= node.end),
     ]);
 
-  const readsLoop = (value) => [...namesIn(value)].some((id) => loopNames.has(id));
+  const readsLoop = (value) =>
+    [...namesIn(value)].some((id) => loopNames.has(id) || (loopNames.has('WpQueryLoop') && id.startsWith('useWp')));
   const declare = (id, value) => {
     const unique = `${id}__${locals.nextId++}`;
     locals.declarations.push(`const ${unique} = ${value};`);
