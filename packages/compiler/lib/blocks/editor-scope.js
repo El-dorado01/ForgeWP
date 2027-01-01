@@ -12,7 +12,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { readBlockSource } from "./imported-images.js";
-import { parseDefineEditable } from "./scanner.js";
+import { parseDefineEditable, resolveComponentEditableSchema } from "./scanner.js";
+import { classNameHelpersFor } from "./class-names.js";
 import { stripTypeScriptSyntax } from "./source-sanitize.js";
 
 /**
@@ -67,6 +68,9 @@ export function buildEditorScopeInjections(sourceCode, filePath, themeRoot, iife
   // ── Relative helper imports (sectionPaddingY, resolveBlockPaddingY, …) ───
   const helperResult = resolveImportedHelpers(sourceCode, filePath, iifeBody, scope);
   if (helperResult.code) chunks.push(helperResult.code);
+
+  // ── cn(), clsx(): a class list with a value from WordPress ───────────────
+  if (!/\b(?:var|const|function)\s+cn\b/.test(helperResult.code || "")) chunks.push(...classNameHelpersFor(iifeBody));
 
   // ── i18n free function: __( '…' ) ────────────────────────────────────────
   // Components often do `const { __ } = useWpI18n()`. Nested expansions and
@@ -197,8 +201,20 @@ function buildIconMapInjections(sourceCode, iifeBody) {
   return chunks.join("\n");
 }
 
+/** The default of each field that has one. */
+function defaultsOf(schema) {
+  const defaults = {};
+  for (const [key, field] of Object.entries(schema)) {
+    if (field && typeof field === "object" && "default" in field) {
+      defaults[key] = field.default;
+    }
+  }
+  return defaults;
+}
+
 /**
- * Resolve `import { defaults } from '…'` / `import { defaults as X }` to plain objects.
+ * Resolve `import { defaults } from '…'`, `import { defaults as X }` and the file's own
+ * `const X = getEditableDefaults(editable)` to plain objects.
  * @returns {Record<string, Record<string, unknown>>} local binding name → defaults bag
  */
 export function resolveImportedDefaults(sourceCode, filePath, themeRoot) {
@@ -230,13 +246,13 @@ export function resolveImportedDefaults(sourceCode, filePath, themeRoot) {
     const schema = parseDefineEditable(schemaCode);
     if (!schema) continue;
 
-    const defaultsObj = {};
-    for (const [key, field] of Object.entries(schema)) {
-      if (field && typeof field === "object" && "default" in field) {
-        defaultsObj[key] = field.default;
-      }
-    }
-    out[localDefaultsName] = defaultsObj;
+    out[localDefaultsName] = defaultsOf(schema);
+  }
+
+  const own = /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*getEditableDefaults\(/.exec(sourceCode);
+  if (own && !(own[1] in out)) {
+    const schema = resolveComponentEditableSchema(sourceCode, filePath, themeRoot);
+    if (schema) out[own[1]] = defaultsOf(schema);
   }
   return out;
 }

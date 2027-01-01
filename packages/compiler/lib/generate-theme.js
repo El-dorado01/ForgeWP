@@ -1448,13 +1448,16 @@ function ForgeWpRepeaterControl({ attrKey, config, attributes, setAttributes }) 
         commit(next);
     };
 
+    // "Photos" is a list of "Photo" items.
+    const itemName = label.replace(/s$/i, '') || 'Item';
     const rowLabel = (row, index) => {
         for (const k of fieldKeys) {
             const v = row && row[k];
+            const control = fields[k] && fields[k].control;
+            if (control === 'image' || control === 'url' || control === 'icon') continue;
             if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 40);
-            if (v && typeof v === 'object' && v.url) return String(v.url).slice(0, 40);
         }
-        return 'Item ' + (index + 1);
+        return itemName + ' ' + (index + 1);
     };
 
     const renderSubField = (row, index, subKey) => {
@@ -1468,13 +1471,15 @@ function ForgeWpRepeaterControl({ attrKey, config, attributes, setAttributes }) 
             const mediaId = value && typeof value === 'object' ? value.id : undefined;
             return createElement(BaseControl, { label: subLabel, key: subKey },
                 createElement(MediaUpload, {
-                    onSelect: (media) => updateCell(index, subKey, media.url || ''),
+                    onSelect: (media) => updateCell(index, subKey, {
+                        id: media.id, url: media.url, alt: media.alt || ''
+                    }),
                     allowedTypes: ['image'],
                     value: mediaId,
                     render: ({ open }) => createElement('div', null,
                         url
                             ? createElement('img', {
-                                src: url,
+                                src: forgeWpResolveEditorImage(url),
                                 style: { maxWidth: '100%', marginBottom: '8px', display: 'block', borderRadius: '4px' }
                             })
                             : null,
@@ -1558,14 +1563,13 @@ function ForgeWpRepeaterControl({ attrKey, config, attributes, setAttributes }) 
         });
     };
 
+    const limits = minRows > 0 && maxRows !== Infinity
+        ? minRows + ' to ' + maxRows + ' items. '
+        : minRows > 0 ? 'At least ' + minRows + (minRows === 1 ? ' item. ' : ' items. ')
+        : maxRows !== Infinity ? 'Up to ' + maxRows + ' items. ' : '';
     const helpText = mode === 'fixed'
-        ? ('Fixed list (' + rows.length + ' item' + (rows.length === 1 ? '' : 's') + '). Edit fields below or inline on the canvas.')
-        : (
-            'Dynamic list' +
-            (minRows > 0 ? ' · min ' + minRows : '') +
-            (maxRows !== Infinity ? ' · max ' + maxRows : '') +
-            '. Reorder with ↑/↓. Text is also editable on the canvas.'
-        );
+        ? 'This list always has ' + rows.length + ' item' + (rows.length === 1 ? '' : 's') + '.'
+        : limits + 'Use the arrows to change the order.';
 
     return createElement('div', {
         key: attrKey,
@@ -1632,7 +1636,7 @@ function ForgeWpRepeaterControl({ attrKey, config, attributes, setAttributes }) 
                 onClick: addRow,
                 disabled: rows.length >= maxRows,
                 style: { alignSelf: 'flex-start' }
-            }, '+ Add ' + (label.replace(/s$/i, '') || 'item'))
+            }, '+ Add ' + itemName)
             : null
     );
 }
@@ -1707,7 +1711,7 @@ if (window.forgeWpBlocks) {
                                         render: ({ open }) => createElement('div', null,
                                             attributes[key]?.url
                                                 ? createElement('img', {
-                                                    src: attributes[key].url,
+                                                    src: forgeWpResolveEditorImage(attributes[key].url),
                                                     style: { maxWidth: '100%', marginBottom: '8px', display: 'block' }
                                                 })
                                                 : null,

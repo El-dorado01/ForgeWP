@@ -10,6 +10,30 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+### Improvements
+
+- **Lists in the block sidebar are easier to read** (`@forgewp/compiler`). A row of photos is called "Photo 1" instead
+  of a cut-off file address, the text above the list says how many items it takes, and photos that come with the
+  theme show in the sidebar.
+- **Photos from the Media Library load in the right size in blocks** (`@forgewp/compiler`). `<WpImage>` in a block now
+  has the smaller sizes that WordPress makes (`srcset`). It always loaded the original.
+
+### Fixes
+
+- **A component's own default list shows when another block uses the component** (`@forgewp/compiler`). With
+  `PhotoStrip({ photos = defaults.photos })` inside a `Hero` block, the hero had no photos on the site, or PHP with a
+  syntax error when the defaults came from another file. The hero's text also stays editable in place.
+- **Components that pass on their props show in the block editor** (`@forgewp/compiler`). A block made with shadcn's
+  `Card` (`{ className, ...props }`) was an empty box there, or lost the card's own class names.
+- **`cn('text-sm', 'text-lg')` gives the same class names in blocks as in React** (`@forgewp/compiler`): the last one
+  wins. Blocks kept both, and the text could have the wrong size.
+- **A photo chosen in a list keeps its ID and alternative text** (`@forgewp/compiler`), like a single photo field. Only
+  its address was saved. Photos that are already saved keep working.
+- **`default: { url: photo, alt: '…' }` shows on a page until someone picks a photo** (`@forgewp/compiler`). With an
+  imported photo, nothing was shown.
+- **Field helpers can be imported under another name** (`@forgewp/compiler`), such as `text as textField`, and the export
+  says so when it can't read a block's `editable` list. It left the list out without a word.
+
 ## 2027-01-01: compiler 0.6.30, react 0.6.15, create-forgewp 0.6.29 patch
 
 | Package | Version |

@@ -259,7 +259,11 @@ export function bindNestedComponent(component, name, element, text, { themeRoot,
       const hasDefault = property.value.type === 'AssignmentPattern';
       const target = hasDefault ? property.value.left : property.value;
       if (target.type !== 'Identifier') continue;
-      bind(target.name, valueOf(keyName(property), hasDefault ? withDefaults(withoutTypes(property.value.right)) : null));
+      const fallback = hasDefault ? withDefaults(withoutTypes(property.value.right)) : null;
+      const value = valueOf(keyName(property), fallback);
+      // A default list, such as `photos = defaults.photos`, can be read more than once.
+      const isDefaultList = value !== null && value === fallback && value.startsWith('[') && !readsLoop(value);
+      bind(target.name, isDefaultList ? declare(target.name, value) : value);
     }
     const rest = pattern.properties.find((property) => property.type === 'RestElement');
     return { taken, rest: rest ? fn.scope.getBinding(rest.argument.name) : null };
