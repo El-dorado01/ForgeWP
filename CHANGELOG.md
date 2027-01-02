@@ -10,6 +10,15 @@ and a new, empty **Unreleased** section starts above it.
 
 ## Unreleased
 
+## 2027-01-02: compiler 0.6.31, create-forgewp 0.6.30 patch
+
+| Package | Version |
+| --- | --- |
+| `@forgewp/compiler` | 0.6.30 → **0.6.31** |
+| `create-forgewp` | 0.6.29 → **0.6.30** |
+
+Existing projects: update with `pnpm update @forgewp/compiler`, then export again.
+
 ### Improvements
 
 - **The homepage can be built with blocks from the editor** (`@forgewp/compiler`). Open the page that is your homepage and
