@@ -1361,6 +1361,23 @@ function forgewp_resolve_image_source($source, $size = 'full') {
 }
 
 /**
+ * The smaller sizes of a photo from the Media Library, so that a phone doesn't load the original.
+ * Empty for a photo of the theme, and for an ID that belongs to another photo than the URL.
+ */
+function forgewp_image_srcset($source) {
+    $url = is_array($source) ? ($source['url'] ?? '') : '';
+    $id = is_array($source) ? ($source['id'] ?? 0) : $source;
+    if (!is_numeric($id) || get_post_type(intval($id)) !== 'attachment') {
+        return '';
+    }
+    if ($url && wp_parse_url($url, PHP_URL_PATH) !== wp_parse_url((string) wp_get_attachment_url(intval($id)), PHP_URL_PATH)) {
+        return '';
+    }
+    $srcset = wp_get_attachment_image_srcset(intval($id), 'full');
+    return $srcset ? ' srcset="' . esc_attr($srcset) . '"' : '';
+}
+
+/**
  * The current name of a packaged image. A default photo in a repeater row or a block is saved
  * by its path, and a later export can give the file a new hash: assets/desk-<hash>.jpg.
  */

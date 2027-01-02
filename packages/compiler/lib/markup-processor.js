@@ -1054,7 +1054,10 @@ function parseImageDefault(value) {
   if (!value || /^(?:null|undefined|false|0|\{\}|\[\])$/.test(value)) return null;
   if (value.startsWith('{')) {
     try {
-      const image = JSON.parse(value);
+      // React wrote the marker into an attribute, where quotes are entities.
+      const image = JSON.parse(
+        value.replace(/&quot;/g, '"').replace(/&#x27;|&#39;/gi, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'),
+      );
       const src = image.url || image.src || image.id;
       return src ? { ...image, src: String(src) } : null;
     } catch {

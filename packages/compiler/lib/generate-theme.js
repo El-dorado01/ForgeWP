@@ -1448,13 +1448,16 @@ function ForgeWpRepeaterControl({ attrKey, config, attributes, setAttributes }) 
         commit(next);
     };
 
+    // "Photos" is a list of "Photo" items.
+    const itemName = label.replace(/s$/i, '') || 'Item';
     const rowLabel = (row, index) => {
         for (const k of fieldKeys) {
             const v = row && row[k];
+            const control = fields[k] && fields[k].control;
+            if (control === 'image' || control === 'url' || control === 'icon') continue;
             if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 40);
-            if (v && typeof v === 'object' && v.url) return String(v.url).slice(0, 40);
         }
-        return 'Item ' + (index + 1);
+        return itemName + ' ' + (index + 1);
     };
 
     const renderSubField = (row, index, subKey) => {
@@ -1468,13 +1471,15 @@ function ForgeWpRepeaterControl({ attrKey, config, attributes, setAttributes }) 
             const mediaId = value && typeof value === 'object' ? value.id : undefined;
             return createElement(BaseControl, { label: subLabel, key: subKey },
                 createElement(MediaUpload, {
-                    onSelect: (media) => updateCell(index, subKey, media.url || ''),
+                    onSelect: (media) => updateCell(index, subKey, {
+                        id: media.id, url: media.url, alt: media.alt || ''
+                    }),
                     allowedTypes: ['image'],
                     value: mediaId,
                     render: ({ open }) => createElement('div', null,
                         url
                             ? createElement('img', {
-                                src: url,
+                                src: forgeWpResolveEditorImage(url),
                                 style: { maxWidth: '100%', marginBottom: '8px', display: 'block', borderRadius: '4px' }
                             })
                             : null,
@@ -1558,14 +1563,13 @@ function ForgeWpRepeaterControl({ attrKey, config, attributes, setAttributes }) 
         });
     };
 
+    const limits = minRows > 0 && maxRows !== Infinity
+        ? minRows + ' to ' + maxRows + ' items. '
+        : minRows > 0 ? 'At least ' + minRows + (minRows === 1 ? ' item. ' : ' items. ')
+        : maxRows !== Infinity ? 'Up to ' + maxRows + ' items. ' : '';
     const helpText = mode === 'fixed'
-        ? ('Fixed list (' + rows.length + ' item' + (rows.length === 1 ? '' : 's') + '). Edit fields below or inline on the canvas.')
-        : (
-            'Dynamic list' +
-            (minRows > 0 ? ' · min ' + minRows : '') +
-            (maxRows !== Infinity ? ' · max ' + maxRows : '') +
-            '. Reorder with ↑/↓. Text is also editable on the canvas.'
-        );
+        ? 'This list always has ' + rows.length + ' item' + (rows.length === 1 ? '' : 's') + '.'
+        : limits + 'Use the arrows to change the order.';
 
     return createElement('div', {
         key: attrKey,
@@ -1632,7 +1636,7 @@ function ForgeWpRepeaterControl({ attrKey, config, attributes, setAttributes }) 
                 onClick: addRow,
                 disabled: rows.length >= maxRows,
                 style: { alignSelf: 'flex-start' }
-            }, '+ Add ' + (label.replace(/s$/i, '') || 'item'))
+            }, '+ Add ' + itemName)
             : null
     );
 }
@@ -1707,7 +1711,7 @@ if (window.forgeWpBlocks) {
                                         render: ({ open }) => createElement('div', null,
                                             attributes[key]?.url
                                                 ? createElement('img', {
-                                                    src: attributes[key].url,
+                                                    src: forgeWpResolveEditorImage(attributes[key].url),
                                                     style: { maxWidth: '100%', marginBottom: '8px', display: 'block' }
                                                 })
                                                 : null,
@@ -1900,10 +1904,14 @@ if (window.forgeWpBlocks) {
     });
 }
 
-// ── ForgeWP Page Settings — "Hide page title" toggle ─────────────────────────
+// ── ForgeWP Page Settings — "Hide page title" and "Build this page with blocks" ──
 // Lives in the Document sidebar for Pages. Backed by the '_forgewp_hide_title'
 // post meta field (registered in functions.php), read by page.php and
 // template-forgewp-builder.php so both templates respect the same setting.
+//
+// The homepage gets a second checkbox that switches it to the ForgeWP Builder
+// template. front-page.php supports that template, but WordPress locks the
+// Template setting of the homepage in the editor.
 (function () {
     if (!window.wp || !window.wp.plugins || !window.wp.data || !window.wp.coreData) return;
     const { registerPlugin } = wp.plugins;
@@ -1914,14 +1922,25 @@ if (window.forgeWpBlocks) {
 
     const { CheckboxControl } = wp.components;
     const { useEntityProp } = wp.coreData;
-    const { useSelect } = wp.data;
+    const { useSelect, useDispatch } = wp.data;
     const { createElement: el } = wp.element;
+    const BUILDER_TEMPLATE = 'template-forgewp-builder.php';
 
     function ForgeWpPageSettings() {
         const postType = useSelect(function (select) {
             return select('core/editor').getCurrentPostType();
         }, []);
 
+        const isHomepage = useSelect(function (select) {
+            const site = select('core').getEntityRecord('root', '__unstableBase');
+            return !!site && site.page_on_front > 0 && site.page_on_front === select('core/editor').getCurrentPostId();
+        }, []);
+
+        const template = useSelect(function (select) {
+            return select('core/editor').getEditedPostAttribute('template');
+        }, []);
+
+        const { editPost } = useDispatch('core/editor');
         const [meta, setMeta] = useEntityProp('postType', postType || 'page', 'meta');
 
         if (postType !== 'page') return null;
@@ -1941,7 +1960,17 @@ if (window.forgeWpBlocks) {
                 onChange: function (value) {
                     setMeta(Object.assign({}, meta || {}, { _forgewp_hide_title: value }));
                 },
-            })
+            }),
+            isHomepage && el('div', { style: { marginTop: 16 } },
+                el(CheckboxControl, {
+                    label: 'Build this page with blocks',
+                    help: 'Your homepage shows the blocks on this page. Uncheck to show the homepage from your theme again. Your blocks stay here.',
+                    checked: template === BUILDER_TEMPLATE,
+                    onChange: function (value) {
+                        editPost({ template: value ? BUILDER_TEMPLATE : '' });
+                    },
+                })
+            )
         );
     }
 

@@ -75,6 +75,13 @@ describe('Editable photos with a default', () => {
     expect(php).toContain("'style' => 'opacity:0.5', 'title' => 'Hi'");
   });
 
+  it('reads an imported image object as a real export writes it', () => {
+    const value = JSON.stringify({ url: IMPORTED, alt: "Tom's desk" }).replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+    const php = compile(image(`__FORGEWP_META_photo_DEFAULT___FORGEWP_URLENCODE_START__${value}__FORGEWP_URLENCODE_END____`));
+    expect(render(php)).toContain('<img src="/theme/assets/desk-abc123.jpg" alt="Tom\'s desk"');
+    expect(render(php, { value: '42' })).toContain('data-attachment="42"');
+  });
+
   it('prints nothing when there is no photo and no default', () => {
     expect(render(compile(image(meta('photo', ''))))).toBe('');
   });

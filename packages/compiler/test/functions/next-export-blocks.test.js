@@ -236,6 +236,9 @@ export default defineBlock({
         expect(localizedBlocks.some((b) => b.name === 'forgewp/next-intro')).toBe(true);
 
         const editorJs = readFileSync(path.join(outDir, 'assets', 'forgewp-editor.js'), 'utf8');
+        // WordPress locks the homepage's Template setting, so ForgeWP has its own switch for it.
+        expect(editorJs).toContain('Build this page with blocks');
+        expect(editorJs).toContain("const BUILDER_TEMPLATE = 'template-forgewp-builder.php'");
         const registeredBlocks = {};
         const createElement = (type, props, ...children) => ({
           type,

@@ -56,6 +56,7 @@ import {
   stripTopLevelHelperDecl,
 } from './source-sanitize.js';
 import { buildEditorScopeInjections } from './editor-scope.js';
+import { writeOutStaticClassNames } from './class-names.js';
 import { createNestedLocals } from './nested-scope.js';
 import { markLegacyFallback, traverse, tryParseSource } from './ast-parser.js';
 import {
@@ -1050,6 +1051,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
             'php',
             nestedLocals,
           );
+          jsx = writeOutStaticClassNames(jsx, themeRoot);
 
           // A block whose visitor component uses state, event handlers, or live-data
           // hooks cannot be safely executed in the editor's generated IIFE. Let
@@ -1069,12 +1071,13 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
             settings.editorPreviewMode === 'override' &&
             hasExplicitEditorPreview;
           let usesExplicitEditorPreview = false;
+          let editorLocals = createNestedLocals();
           if (isTopLevelLiveDataBlock && !explicitEditorPreview) {
             // Let WordPress render the generated PHP preview. React hooks,
             // event handlers, and live data are not safe to execute in this
             // compiler-generated editor component.
           } else {
-            const editorLocals = createNestedLocals();
+            editorLocals = createNestedLocals(Object.keys(settings.attributes || {}));
             let editJsx = forceEditorPreview ? explicitEditorPreview : '';
             usesExplicitEditorPreview = forceEditorPreview;
             // paddingY/paddingX are excluded here — they're on every block by
@@ -1120,6 +1123,7 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
                 }
                 // Strip TS casts / annotations before AST → plain JS for new Function()
                 editJsx = stripTypeScriptSyntax(editJsx);
+                editJsx = writeOutStaticClassNames(editJsx, themeRoot);
 
                 const propKeys = Object.keys(settings.attributes || {});
                 if (propKeys.length > 0) {
@@ -1898,6 +1902,10 @@ $grid_class  = ${JSON.stringify(gridClass ? `forgewp-block-shell__grid ${gridCla
             // imported helpers, and dual-host prop aliases so the IIFE does not throw
             // "defaults is not defined" (no ESM in new Function).
             // Also attach settings.editorScope for a runtime second line of defense.
+            // Variables of the components nested in the block.
+            if (!usesExplicitEditorPreview) {
+              preamble = [preamble, stripTypeScriptSyntax(editorLocals.declarations.join('\n'))].filter(Boolean).join('\n');
+            }
             const iifeProbe = `${preamble}\n${settings.customEditJsx}`;
             const scopeResult = buildEditorScopeInjections(
               usesExplicitEditorPreview ? code : jsxSourceCode || code,

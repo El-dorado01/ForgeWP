@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compileBlocks } from '../../lib/blocks/index.js';
+import { resetEditableIssues } from '../../lib/blocks/scanner.js';
 import { writeOutStaticLists } from '../../lib/blocks/static-lists.js';
 
 let tempRoot;
@@ -158,6 +160,114 @@ export function Panel({ title = 'Hello', columns = 3, open = true, plain }: Pane
       open: { type: 'boolean', default: true },
       plain: { type: 'string', default: '' },
     });
+  });
+
+  it('prints the default list of a nested component, which reads it from its own schema', () => {
+    const { php, editor } = compile(
+      {
+        'photo-row.tsx': `import { defineEditable, getEditableDefaults, image, repeater, WpImage } from '@forgewp/react';
+import arch from '../assets/arch.jpg';
+export const editable = defineEditable({
+  photos: repeater({ label: 'Photos', min: 1, fields: { photo: image({ label: 'Photo' }) }, default: [{ photo: { url: arch, alt: '' } }] }),
+});
+const defaults = getEditableDefaults(editable);
+export function PhotoRow({ photos = defaults.photos }: { photos?: typeof defaults.photos }) {
+  const middle = (photos.length - 1) / 2;
+  return <div>{photos.map((item, index) => <p key={index} title={index - middle}><WpImage src={item.photo} alt='' /></p>)}</div>;
+}`,
+        'banner.tsx': `import { PhotoRow } from './photo-row';
+/**
+ * @forgewp-block
+ * title: Banner
+ */
+export function Banner({ title }: { title: string }) {
+  return <section><h2>{title}</h2><PhotoRow /></section>;
+}`,
+      },
+      'banner',
+    );
+    expect(php).toMatch(/\$photos__1 = \[\["photo" => \["url" => "\/assets\/arch\.jpg"/);
+    expect(php).toMatch(/foreach \(\(.*\$photos__1/);
+    expect(php).toContain("forgewp_image_srcset($item['photo'])");
+    expect(editor).toContain('/assets/arch.jpg');
+    const lint = spawnSync('php', ['-l'], { input: php, encoding: 'utf8' });
+    expect(lint.stdout).toContain('No syntax errors');
+  });
+
+  it('shows the children of a nested component that passes on its props', () => {
+    const { php, editor } = compile(
+      {
+        'card.tsx': `import { cn } from 'cn';
+export function Card({ className, ...props }: React.ComponentProps<'div'>) {
+  return <div data-slot='card' className={cn('flex gap-4', className)} {...props} />;
+}
+export function CardAction({ className, ...props }: React.ComponentProps<'div'>) {
+  return <div className={cn('self-end', className)} {...props} />;
+}`,
+        'teaser.tsx': `import { WpEditable, WpImage } from '@forgewp/react';
+import { Card, CardAction } from './card';
+/**
+ * @forgewp-block
+ * title: Teaser
+ */
+export function Teaser({ title, setAttributes }: { title: string; setAttributes?: (v: { title: string }) => void }) {
+  return (
+    <Card className='p-6' id='teaser'>
+      <WpImage src='/assets/a.jpg' alt='' />
+      {setAttributes ? <WpEditable tagName='span' value={title} onChange={(value) => setAttributes({ title: value })} /> : title}
+      <CardAction>More</CardAction>
+    </Card>
+  );
+}`,
+      },
+      'teaser',
+    );
+    for (const classes of ['"flex gap-4 p-6"', '"self-end"']) {
+      expect(php).toContain(`class=${classes}`.replace(/"$/, ''));
+      expect(editor).toContain(classes);
+    }
+    expect(editor).toContain('wp.blockEditor.RichText');
+    expect(editor).toContain('More');
+    expect(editor).toContain('id: "teaser"');
+    expect(editor).toContain('alt: ""');
+    expect(editor).not.toMatch(/\bcn\(|\bclassName\s*\)/);
+  });
+
+  it('keeps cn() for class names that depend on a setting', () => {
+    const { editor } = compile(
+      {
+        'note.tsx': `import { cn } from 'cn';
+/**
+ * @forgewp-block
+ * title: Note
+ */
+export function Note({ big, text }: { big: boolean; text: string }) {
+  return <p className={cn('p-4', big && 'text-xl')}>{text}</p>;
+}`,
+      },
+      'note',
+    );
+    expect(editor).toContain('var cn = function');
+  });
+
+  it('reads a list whose field helpers have other names, and says when it can\'t read one', () => {
+    const source = (title) => `import { defineEditable, text as textField } from '@forgewp/react';
+export const editable = defineEditable({ text: textField({ label: 'Text', default: ${title} }) });
+/**
+ * @forgewp-block
+ * title: Line
+ */
+export function Line({ text }: { text: string }) {
+  return <p>{text}</p>;
+}`;
+    expect(compile({ 'line.tsx': source("'Hi'") }, 'line').attributes.text.default).toBe('Hi');
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+
+    resetEditableIssues();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    compile({ 'line.tsx': source('window.name') }, 'line');
+    expect(warn.mock.calls.flat().join('\n')).toContain("The list `editable` in src/components/line.tsx can't be read");
+    warn.mockRestore();
   });
 });
 

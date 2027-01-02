@@ -230,6 +230,11 @@ function generateBlocks(themeRoot, options) {
             attributes[key] = mapEditableFieldToAttribute(field);
           }
         } else {
+          if (/export\s+const\s+editable\b/.test(content)) {
+            reportEditableIssue(
+              `The list \`editable\` in ${path.relative(themeRoot, file)} can't be read, so the ${title} block doesn't use it. Its values have to be written out in the file.`,
+            );
+          }
           attributes = inferAttributes(content, compName);
         }
 
@@ -1309,6 +1314,17 @@ const EDITABLE_FIELD_HELPERS = {
   icon: (opts = {}) => ({ type: 'icon', provider: 'lucide', ...opts }),
 };
 
+/** The field helpers by the names a file gives them: `import { icon as iconField } from '@forgewp/react'`. */
+function fieldHelpersIn(code) {
+  const helpers = { ...EDITABLE_FIELD_HELPERS };
+  for (const [, names] of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]@forgewp\/react['"]/g)) {
+    for (const [, name, local] of names.matchAll(/\b(\w+)\s+as\s+(\w+)/g)) {
+      if (Object.hasOwn(EDITABLE_FIELD_HELPERS, name)) helpers[local] = EDITABLE_FIELD_HELPERS[name];
+    }
+  }
+  return helpers;
+}
+
 export function parseDefineEditable(code) {
   // AST-first: static evaluation with the field helpers as the only
   // callables and same-file const literals as the only identifiers — no
@@ -1319,7 +1335,7 @@ export function parseDefineEditable(code) {
       return evaluateStaticNode(
         found.node.arguments[0],
         extractFileConstBindings(code),
-        EDITABLE_FIELD_HELPERS,
+        fieldHelpersIn(code),
       );
     }
   } catch {

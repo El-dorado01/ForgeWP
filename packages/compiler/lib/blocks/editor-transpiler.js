@@ -607,7 +607,7 @@ function generateFromRealJsxNode(node, code, blockSettings) {
       if (key === 'src' || key === 'id' || key === 'field' || key === 'size' ||
           key === 'priority' || key === 'optimize' || key === 'placeholder' ||
           key === 'blurDataURL' || key === 'attachments') continue;
-      if (value === true || value === '') {
+      if (value === true) {
         props[key] = 'true';
       } else if (typeof value === 'string' && value.startsWith('{') && value.endsWith('}')) {
         props[key] = value.slice(1, -1).trim();
@@ -627,7 +627,7 @@ function generateFromRealJsxNode(node, code, blockSettings) {
     const props = {};
     for (const [key, value] of Object.entries(attributes)) {
       if (WP_LINK_ONLY_PROPS.includes(key)) continue;
-      if (value === true || value === '') {
+      if (value === true) {
         props[key] = 'true';
       } else if (typeof value === 'string' && value.startsWith('{') && value.endsWith('}')) {
         props[key] = value.slice(1, -1).trim();
@@ -760,7 +760,7 @@ function generateFromRealJsxNode(node, code, blockSettings) {
       continue;
     }
     const propKey = key === 'className' ? 'className' : key;
-    if (val === true || val === '') {
+    if (val === true) {
       props[propKey] = 'true';
     } else if (typeof val === 'string' && val.startsWith('{') && val.endsWith('}')) {
       // No bare-attr-ref rewriting here — matches legacy: attribute-value

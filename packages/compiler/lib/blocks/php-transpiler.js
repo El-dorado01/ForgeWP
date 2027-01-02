@@ -1048,6 +1048,7 @@ export function translateJsExpressionToPhp(
     'parseFloat',
     'useWpPageLink',
     'forgewp_resolve_image_source',
+    'forgewp_image_srcset',
     'count',
     'array_filter',
     'array_map',
@@ -1455,6 +1456,39 @@ function canInlineSameFileEditorComponent(
   });
 }
 
+/**
+ * `<div {...props} />` in a component with `{ className, ...props }`: the attributes that the
+ * component doesn't name itself, and the children, which are in `props` too.
+ */
+function forwardRestProps(jsx, restName, taken, attrsText, childrenText) {
+  const ast = tryParseSource(`(${jsx})`);
+  const call = tryParseSource(`(<x ${attrsText} />)`);
+  if (!ast || !call) return jsx;
+  const openingElement = call.program.body[0].expression.openingElement;
+  const text = `(<x ${attrsText} />)`;
+  const forwarded = openingElement.attributes
+    .filter((attribute) => !taken.includes(attribute.name?.name))
+    .map(({ start, end }) => text.slice(start, end))
+    .join(' ');
+  const edits = [];
+  traverse(ast, {
+    JSXSpreadAttribute({ node, parent, parentPath }) {
+      if (node.argument.type !== 'Identifier' || node.argument.name !== restName) return;
+      edits.push([node.start, node.end, forwarded]);
+      if (!childrenText.trim() || parentPath.parent.children.length > 0) return;
+      const name = jsx.slice(parent.name.start - 1, parent.name.end - 1);
+      edits.push(
+        parent.selfClosing
+          ? [parent.end - 2, parent.end, `>${childrenText}</${name}>`]
+          : [parent.end, parent.end, childrenText],
+      );
+    },
+  });
+  return edits
+    .sort((a, b) => b[0] - a[0])
+    .reduce((out, [start, end, value]) => out.slice(0, start - 1) + value + out.slice(end - 1), jsx);
+}
+
 export function resolveImportedComponentJsx(
   compName,
   sourceCode,
@@ -1463,6 +1497,7 @@ export function resolveImportedComponentJsx(
   mode = 'editor',
   callSiteAttrsStr = '',
   callSiteChildrenStr = '',
+  attributeNames = [],
 ) {
   const componentImport = findComponentImport(sourceCode, compName);
   let finalPath = '';
@@ -1672,7 +1707,8 @@ export function resolveImportedComponentJsx(
       }
     }
     if (!compJsx) return null;
-    let hasOwnVariables = false;
+    let needsBinding = false;
+    let callsHooks = false;
     if (mode === 'editor') {
       const jsxNodeStart = componentSource.indexOf(compJsx);
       let componentParams = null;
@@ -1732,27 +1768,6 @@ export function resolveImportedComponentJsx(
         }
       }
 
-      if (childrenName) {
-        const childrenRef = new RegExp(
-          `\\{\\s*${childrenName.replace(/[$]/g, '\\$') }\\s*\\}`,
-          'g',
-        );
-        compJsx = compJsx.replace(
-          childrenRef,
-          callSiteChildrenStr || '',
-        );
-      }
-      if (restName) {
-        const spreadRef = new RegExp(
-          `\\{\\s*\\.\\.\\.${restName.replace(/[$]/g, '\\$')}\\s*\\}`,
-          'g',
-        );
-        const forwardedAttrs = callSiteAttrsStr.replace(
-          /\s+ref\s*=\s*(?:\{[^{}]*\}|["'][^"']*["'])/g,
-          '',
-        );
-        compJsx = compJsx.replace(spreadRef, forwardedAttrs);
-      }
       if (componentPath && firstParam?.type === 'ObjectPattern') {
         const callSiteProps = new Map(
           parseJsxAttributes(callSiteAttrsStr).map((attribute) => [
@@ -1803,6 +1818,17 @@ export function resolveImportedComponentJsx(
                 ? `${attributeValue} === undefined ? (${fallback}) : ${attributeValue}`
                 : attributeValue,
             );
+          } else if (
+            !/\{\s*\.\.\./.test(callSiteAttrsStr) &&
+            (callSiteProps.size > 0 || !attributeNames.includes(key))
+          ) {
+            // The parent doesn't pass it.
+            propExpressions.set(
+              value.name,
+              property.value.type === 'AssignmentPattern'
+                ? componentSource.slice(property.value.right.start, property.value.right.end)
+                : 'undefined',
+            );
           }
         }
 
@@ -1841,10 +1867,31 @@ export function resolveImportedComponentJsx(
           }
         }
       }
-      // The editor's preview has the component's markup, not its body.
-      hasOwnVariables = Object.values(componentPath?.scope.bindings ?? {}).some(
-        (binding) => binding.path.isVariableDeclarator() && binding.referencePaths.some(({ node }) => node.start >= jsxNodeStart),
-      );
+      if (childrenName) {
+        const childrenRef = new RegExp(
+          `\\{\\s*${childrenName.replace(/[$]/g, '\\$') }\\s*\\}`,
+          'g',
+        );
+        compJsx = compJsx.replace(childrenRef, () => callSiteChildrenStr || '');
+      }
+      if (restName) {
+        const taken = firstParam.properties
+          .filter((property) => property.type === 'ObjectProperty')
+          .map((property) => property.key.name || property.key.value);
+        compJsx = forwardRestProps(compJsx, restName, [...taken, 'ref'], callSiteAttrsStr, childrenName ? '' : callSiteChildrenStr);
+      }
+      // The editor's preview has the component's markup, not its body or its file.
+      needsBinding =
+        Object.values(componentPath?.scope.bindings ?? {}).some(
+          (binding) => binding.path.isVariableDeclarator() && binding.referencePaths.some(({ node }) => node.start >= jsxNodeStart),
+        ) ||
+        (firstParam?.type === 'ObjectPattern' &&
+          firstParam.properties.some(({ value }) => value?.type === 'AssignmentPattern' && value.right.type === 'MemberExpression'));
+      componentPath?.traverse({
+        CallExpression({ node }) {
+          if (node.callee.type === 'Identifier' && /^use[A-Z]/.test(node.callee.name)) callsHooks = true;
+        },
+      });
       const refParam =
         componentParams?.[1]?.type === 'Identifier'
           ? componentParams[1].name
@@ -1864,7 +1911,7 @@ export function resolveImportedComponentJsx(
     // (e.g. wrapper -> BlockComponent -> Grid) has an import that only exists in
     // BlockComponent's source, not the wrapper's, so re-using the original sourceCode/
     // sourceFilePath at every depth would never find it.
-    return { jsx: compJsx, name: compName, sourceCode: compContent, sourceFilePath: finalPath, hasOwnVariables };
+    return { jsx: compJsx, name: compName, sourceCode: compContent, sourceFilePath: finalPath, needsBinding, callsHooks };
   } catch {
     return null;
   }
@@ -1926,15 +1973,23 @@ function expandNestedTagsAstPass(
           mode,
           callSiteAttrsStr,
           callSiteChildrenStr,
+          locals.attributes,
         );
         if (resolved) {
           // The body of the block's top component runs in the preview, as the code around its markup.
           const isTopComponent = _depth === 0 && ast.program.body[0]?.expression === node;
-          if (resolved.hasOwnVariables && !isTopComponent) locals.unboundInEditor = true;
-          const boundJsx =
-            mode === 'php'
-              ? bindNestedComponent(resolved, resolved.name || name, node, jsxText, { themeRoot, locals, loopNames })
-              : resolved.jsx;
+          const bind = (component) =>
+            bindNestedComponent(component, component.name || name, node, jsxText, { themeRoot, locals, loopNames });
+          let boundJsx = mode === 'php' ? bind(resolved) : resolved.jsx;
+          if (mode === 'editor' && resolved.needsBinding && !isTopComponent) {
+            // Its own variables are written into the preview. What it reads from WordPress with a hook
+            // isn't known there.
+            const component =
+              !resolved.callsHooks &&
+              resolveImportedComponentJsx(name, sourceCode, sourceFilePath, themeRoot, 'php', callSiteAttrsStr, callSiteChildrenStr);
+            if (component) boundJsx = bind(component);
+            else locals.unboundInEditor = true;
+          }
           const compJsx = expandNestedComponentTags(
             boundJsx,
             resolved.sourceCode,
@@ -4811,7 +4866,12 @@ function emitPhpWpImage(attrs, code, context) {
     attrsPhp += ' ' + emitPhpStyleAttr(styleAttr.valueNode, code, context);
   }
 
-  const img = `<img src="<?php echo esc_url(forgewp_resolve_image_source(${sourceExpr}, ${sizeExpr})); ?>"${attrsPhp} />`;
+  const isThemeFile = /^'[^'$]*'$/.test(sourceExpr);
+  const srcset =
+    isThemeFile || findPhpAttr(attrs, 'srcSet')
+      ? ''
+      : `<?php echo forgewp_image_srcset(${sourceExpr}); ?>`;
+  const img = `<img src="<?php echo esc_url(forgewp_resolve_image_source(${sourceExpr}, ${sizeExpr})); ?>"${srcset}${attrsPhp} />`;
   return isFeaturedImage ? `<?php if (has_post_thumbnail()): ?>${img}<?php endif; ?>` : img;
 }
 
