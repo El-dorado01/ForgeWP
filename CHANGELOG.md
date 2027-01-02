@@ -12,6 +12,10 @@ and a new, empty **Unreleased** section starts above it.
 
 ### Improvements
 
+- **The homepage can be built with blocks from the editor** (`@forgewp/compiler`). Open the page that is your homepage and
+  check **Build this page with blocks** under **ForgeWP Page Settings**. It switches the page to the ForgeWP Builder
+  template, which WordPress only offers in Quick Edit for the homepage. Uncheck it to show the homepage from your theme
+  again.
 - **Lists in the block sidebar are easier to read** (`@forgewp/compiler`). A row of photos is called "Photo 1" instead
   of a cut-off file address, the text above the list says how many items it takes, and photos that come with the
   theme show in the sidebar.
@@ -31,6 +35,8 @@ and a new, empty **Unreleased** section starts above it.
   its address was saved. Photos that are already saved keep working.
 - **`default: { url: photo, alt: '…' }` shows on a page until someone picks a photo** (`@forgewp/compiler`). With an
   imported photo, nothing was shown.
+- **`make:shell` lists your shells too** (`@forgewp/compiler`), so a page of sections can hold a row of cards. It said
+  that a shell used as a child was "not a known block", although it worked.
 - **Field helpers can be imported under another name** (`@forgewp/compiler`), such as `text as textField`, and the export
   says so when it can't read a block's `editable` list. It left the list out without a word.
 

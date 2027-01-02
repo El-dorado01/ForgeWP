@@ -1904,10 +1904,14 @@ if (window.forgeWpBlocks) {
     });
 }
 
-// ── ForgeWP Page Settings — "Hide page title" toggle ─────────────────────────
+// ── ForgeWP Page Settings — "Hide page title" and "Build this page with blocks" ──
 // Lives in the Document sidebar for Pages. Backed by the '_forgewp_hide_title'
 // post meta field (registered in functions.php), read by page.php and
 // template-forgewp-builder.php so both templates respect the same setting.
+//
+// The homepage gets a second checkbox that switches it to the ForgeWP Builder
+// template. front-page.php supports that template, but WordPress locks the
+// Template setting of the homepage in the editor.
 (function () {
     if (!window.wp || !window.wp.plugins || !window.wp.data || !window.wp.coreData) return;
     const { registerPlugin } = wp.plugins;
@@ -1918,14 +1922,25 @@ if (window.forgeWpBlocks) {
 
     const { CheckboxControl } = wp.components;
     const { useEntityProp } = wp.coreData;
-    const { useSelect } = wp.data;
+    const { useSelect, useDispatch } = wp.data;
     const { createElement: el } = wp.element;
+    const BUILDER_TEMPLATE = 'template-forgewp-builder.php';
 
     function ForgeWpPageSettings() {
         const postType = useSelect(function (select) {
             return select('core/editor').getCurrentPostType();
         }, []);
 
+        const isHomepage = useSelect(function (select) {
+            const site = select('core').getEntityRecord('root', '__unstableBase');
+            return !!site && site.page_on_front > 0 && site.page_on_front === select('core/editor').getCurrentPostId();
+        }, []);
+
+        const template = useSelect(function (select) {
+            return select('core/editor').getEditedPostAttribute('template');
+        }, []);
+
+        const { editPost } = useDispatch('core/editor');
         const [meta, setMeta] = useEntityProp('postType', postType || 'page', 'meta');
 
         if (postType !== 'page') return null;
@@ -1945,7 +1960,17 @@ if (window.forgeWpBlocks) {
                 onChange: function (value) {
                     setMeta(Object.assign({}, meta || {}, { _forgewp_hide_title: value }));
                 },
-            })
+            }),
+            isHomepage && el('div', { style: { marginTop: 16 } },
+                el(CheckboxControl, {
+                    label: 'Build this page with blocks',
+                    help: 'Your homepage shows the blocks on this page. Uncheck to show the homepage from your theme again. Your blocks stay here.',
+                    checked: template === BUILDER_TEMPLATE,
+                    onChange: function (value) {
+                        editPost({ template: value ? BUILDER_TEMPLATE : '' });
+                    },
+                })
+            )
         );
     }
 

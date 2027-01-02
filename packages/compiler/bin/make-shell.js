@@ -70,6 +70,7 @@ function printHelp() {
     pnpm forgewp make:shell AboutSplitSection
     pnpm forgewp make:shell AboutSplitSection --children=about-mission,about-values --layout=2-col
     pnpm forgewp make:shell FeatureRow --layout=3-col --template-lock=insert
+    pnpm forgewp make:shell PageSections --children=hero,feature-row,contact --layout=stack
 ${blockAuthoringHelp}
 `);
 }
@@ -88,7 +89,8 @@ if (!existsSync(path.join(projectRoot, "src"))) {
   process.exit(1);
 }
 
-const available = discoverProjectBlocks(projectRoot, { includeShells: false });
+// Shells can hold other shells: a page of sections can hold a row of cards.
+const available = discoverProjectBlocks(projectRoot, { includeShells: true });
 
 const rl = readline.createInterface({ input, output });
 
@@ -151,7 +153,7 @@ try {
       console.log(`  ${c.bold("Blocks you can nest")}\n`);
       available.forEach((b, i) => {
         console.log(
-          `    ${c.cyan(String(i + 1).padStart(2))}. ${c.bold(b.name)}  ${c.dim(`— ${b.title}`)}  ${c.dim(`(${b.file})`)}`,
+          `    ${c.cyan(String(i + 1).padStart(2))}. ${c.bold(b.name)}  ${c.dim(`— ${b.title}${b.isShell ? " · shell" : ""}`)}  ${c.dim(`(${b.file})`)}`,
         );
       });
       console.log(
